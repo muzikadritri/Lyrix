@@ -1,0 +1,36 @@
+node_modules/
+dist/
+out/
+release/
+/build/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example
+
+# Expo / React Native
+.expo/
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/dist/
+apps/mobile/web-build/
+*.ipa
+*.apk
+*.aab
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+expo-env.d.ts
+
+# Server data
+server/data/
+
+# Test output
+coverage/
+test-results/
+playwright-report/

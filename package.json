@@ -1,0 +1,25 @@
+{
+  "name": "lyrix-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Lyrix — music & lyrics for Windows and iPhone",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "server"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "desktop:dev": "npm run dev -w @lyrix/desktop",
+    "desktop:build": "npm run build -w @lyrix/desktop",
+    "desktop:dist": "npm run dist:win -w @lyrix/desktop",
+    "mobile:start": "npm run start -w @lyrix/mobile",
+    "server:dev": "npm run dev -w @lyrix/server",
+    "server:start": "npm run start -w @lyrix/server",
+    "brand:render": "node scripts/render-brand.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

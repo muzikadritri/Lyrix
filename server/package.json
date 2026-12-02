@@ -1,0 +1,23 @@
+{
+  "name": "@lyrix/server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lyrix account + library sync server (zero runtime dependencies, Node >= 22.13)",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --disable-warning=ExperimentalWarning dist/index.js",
+    "dev": "npm run build && npm run start",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && node --disable-warning=ExperimentalWarning --test dist/test/"
+  },
+  "devDependencies": {
+    "@lyrix/shared": "*",
+    "@types/node": "^22.13.0",
+    "typescript": "~6.0.3"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
