@@ -1,6 +1,8 @@
-# Lyrix for iPhone
+# Lyrix for iPhone and Android
 
-Expo SDK 58 · React Native 0.88 · expo-router · TypeScript. Bundle id `app.lyrix.mobile`, URL scheme `lyrix://`, iOS 16.4+, iPhone only.
+Expo SDK 58 · React Native 0.88 · expo-router · TypeScript. Bundle id / package `app.lyrix.mobile`, URL scheme `lyrix://`. iOS 16.4+ (iPhone only) and Android 7.0+.
+
+One codebase, two design languages: Liquid Glass and SF Symbols on iOS, Material 3 on Android. Components branch on `material` from `src/lib/platform.ts`; the iOS rendering is unchanged by the Android work. Android details, the free APK and signing: [docs/ANDROID.md](../../docs/ANDROID.md).
 
 ## Run
 
@@ -10,7 +12,8 @@ From the repo root, after `npm install`:
 cd apps/mobile
 npx expo start            # Expo Go / simulator
 npm run ios               # local native build (macOS + Xcode)
-npm run web               # browser preview of the same UI
+npm run android           # local native build on an emulator or phone (JDK 17 + Android SDK)
+npm run web               # browser preview of the same UI (add ?ui=material for the Android design)
 npm run typecheck
 ```
 
@@ -38,7 +41,17 @@ Before `submit:ios`, replace the `REPLACE_WITH_…` values in `eas.json` → `su
 
 To get an Xcode project instead: `npx expo prebuild --platform ios --clean` writes `ios/Lyrix.xcworkspace` (scheme `Lyrix`), then `cd ios && pod install`. `ios/` is generated and git-ignored.
 
-## Native features
+Android:
+
+```sh
+npm run build:android:preview             # EAS: installable .apk
+npm run build:android                     # EAS: Play Store .aab (version code auto-increments)
+npm run submit:android                    # upload to Google Play (set submit.production.android in eas.json)
+```
+
+Without EAS: `npx expo prebuild --platform android --clean`, then `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`. `android/` is generated and git-ignored. GitHub Actions builds `Lyrix.apk` for free on every push (`.github/workflows/android.yml`).
+
+## Native features (iOS)
 
 - Liquid Glass (`expo-glass-effect`) on iOS 26 for the tab bar, mini player, player controls and pills, with a blur fallback on earlier iOS and when Reduce Transparency is on.
 - Native large-title headers, a native search bar, a form-sheet account screen, SF Symbols, iOS action sheets and alerts.
@@ -46,6 +59,14 @@ To get an Xcode project instead: `npx expo prebuild --platform ios --clean` writ
 - Safe areas throughout; light, dark or system appearance.
 - Lyrics follow a sing-along clock, or the real audio when you open a file under **Settings → Play an Audio File**. Background audio and lock-screen controls work for local files. 30-second previews play when the catalog has one.
 - Deep links: `lyrix://search`, `lyrix://library`, `lyrix://settings`, `lyrix://player`.
+
+## Android (Material 3)
+
+- Navigation bar with a pill indicator, flat top app bars, a pinned search bar, tonal surfaces instead of glass, bottom sheets, dialogs, snackbars, segmented buttons, outlined text fields and ripples.
+- Material Symbols through the same `Icon` component (`src/components/icons.ts` maps each name to an SF Symbol and a Material Symbol), preloaded behind the splash screen.
+- System haptics (`performAndroidHapticsAsync`, no vibration permission), edge to edge with theme-aware system bars, hardware back (clears search, leaves edit mode), media controls for imported audio, portrait on phones.
+- Adaptive icon with a monochrome layer for themed icons: `npm run brand:render -- android` from the repo root.
+- Native details (accent colour, cleartext HTTP for the LAN sync server, ABIs, release signing) live in `plugins/withLyrixAndroid.js`.
 
 ## Screenshots
 

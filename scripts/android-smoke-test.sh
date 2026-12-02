@@ -54,23 +54,43 @@ finish() {
 }
 trap finish EXIT
 
+# Lines that explain a crash or a dead process (no pipes into `grep -q`: with
+# pipefail an early-exiting grep would hide a match).
+crash_report() {
+  adb logcat -d -b crash > "$OUT/crash.txt" 2> /dev/null || true
+  echo "--- crash buffer (last 80 lines)"
+  tail -80 "$OUT/crash.txt"
+  echo "--- FATAL EXCEPTION / AndroidRuntime"
+  grep -E -A40 'FATAL EXCEPTION' "$OUT/logcat-all.txt" | head -120 || true
+  echo "--- the system on $PKG"
+  grep -E "$PKG" "$OUT/logcat-all.txt" | grep -E 'ActivityManager|ActivityTaskManager|died|ANR|crash|Fatal|kill' | tail -40 || true
+  echo "--- JavaScript errors"
+  grep -E 'E/ReactNativeJS|ReactNativeJS.*(Error|Exception)' "$OUT/logcat-all.txt" | tail -40 || true
+}
+
 crashed() {
-  # A Java/Kotlin crash ("FATAL EXCEPTION" from AndroidRuntime) or a native one
-  # lands in the crash buffer, naming the process.
-  if adb logcat -d -b crash 2>/dev/null | grep -q "$PKG"; then return 0; fi
-  if grep -E 'E/AndroidRuntime' "$OUT/logcat-all.txt" 2>/dev/null | grep -q "Process: $PKG"; then return 0; fi
+  # A Java/Kotlin crash ("FATAL EXCEPTION" from AndroidRuntime, which names the
+  # process on the next line) or a native one (a tombstone in the crash buffer).
+  local buf fatal
+  buf=$(adb logcat -d -b crash 2> /dev/null || true)
+  if [[ "$buf" == *"$PKG"* ]]; then return 0; fi
+  fatal=$(grep -E -A2 'FATAL EXCEPTION' "$OUT/logcat-all.txt" 2> /dev/null || true)
+  if [[ "$fatal" == *"Process: $PKG"* ]]; then return 0; fi
   return 1
 }
 
 check() {
   if crashed; then
     echo "::error::Lyrix crashed ($1)"
-    adb logcat -d -b crash | tail -80
-    grep -A40 'FATAL EXCEPTION' "$OUT/logcat-all.txt" | head -80
+    adb exec-out screencap -p > "$OUT/99-crash.png" 2> /dev/null || true
+    crash_report
     exit 1
   fi
-  if ! adb shell pidof "$PKG" > /dev/null 2>&1; then
-    echo "::error::Lyrix is not running ($1)"
+  if [ -z "$(adb shell pidof "$PKG" 2> /dev/null | tr -d '\r')" ]; then
+    echo "::error::Lyrix is no longer running ($1)"
+    adb exec-out screencap -p > "$OUT/99-not-running.png" 2> /dev/null || true
+    crash_report
+    echo "--- last 120 log lines"
     tail -120 "$OUT/logcat-all.txt"
     exit 1
   fi

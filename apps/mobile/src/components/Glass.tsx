@@ -52,7 +52,8 @@ export interface GlassProps {
  * interactive highlights); earlier iOS versions fall back to a UIVisualEffect
  * blur with a hairline highlight, and the web preview to CSS backdrop-filter.
  * The Material design (Android) has no glass: it gets a solid tonal surface,
- * or a dimmed translucent one over the artwork on the lyrics screen.
+ * or, over the artwork on the lyrics screen, a near-opaque dark one (no blur
+ * to hide the lyrics scrolling underneath) and light tonal pills.
  */
 export function Glass({ children, style, radius = 22, variant = 'regular', tone = 'auto', interactive, tintColor }: GlassProps) {
   const theme = useAppTheme();
@@ -63,7 +64,7 @@ export function Glass({ children, style, radius = 22, variant = 'regular', tone 
   if (material) {
     const fill =
       tintColor ??
-      (tone === 'dark' ? (variant === 'clear' ? 'rgba(255,255,255,0.14)' : 'rgba(16,15,20,0.72)') : theme.colors.containerHigh);
+      (tone === 'dark' ? (variant === 'clear' ? 'rgba(255,255,255,0.14)' : 'rgb(20,19,25)') : theme.colors.containerHigh);
     return <View style={[shape, { backgroundColor: fill }, style]}>{children}</View>;
   }
 

@@ -480,5 +480,5 @@ const styles = StyleSheet.create({
   mGroupLabel: { marginHorizontal: 32, marginTop: 24, marginBottom: 10 },
   outlined: { minHeight: 56, borderRadius: 4, justifyContent: 'center' },
   outlinedLabel: { position: 'absolute', top: -9, left: 11, paddingHorizontal: 4 },
-  outlinedInput: { paddingVertical: 14, minWidth: 0 },
+  outlinedInput: { paddingVertical: 14, minWidth: 0, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
 });

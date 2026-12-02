@@ -4,21 +4,22 @@
 
 <h1 align="center">Lyrix</h1>
 <p align="center"><b>Every word, right on time.</b><br>
-Music search and time-synced lyrics for <b>Windows 10/11</b> and <b>iPhone</b>, with your favorites and playlists synced between them.<br>
+Music search and time-synced lyrics for <b>Windows 10/11</b>, <b>iPhone</b> and <b>Android</b>, with your favorites and playlists synced between them.<br>
 100% free: no subscriptions, no API keys, no paid hosting.</p>
 
 ---
 
-| | Windows | iPhone |
-| --- | --- | --- |
-| Tech | **Tauri 2 (Rust)** + React + TypeScript | **Expo / React Native** + TypeScript |
-| UI | Frameless custom window, Mica/Acrylic, sidebar + player bar, keyboard-first | Liquid Glass tab bar and controls, native stacks and search, haptics, sheets |
-| Download | `Lyrix-Setup.exe` (installer) and `Lyrix-Portable.exe` | `Lyrix-unsigned.ipa` → install free with Sideloadly/AltStore |
-| Guide | [docs/WINDOWS.md](docs/WINDOWS.md) | [docs/IOS.md](docs/IOS.md) |
+| | Windows | iPhone | Android |
+| --- | --- | --- | --- |
+| Tech | **Tauri 2 (Rust)** + React + TypeScript | **Expo / React Native** + TypeScript | Same app as iPhone (**Expo / React Native**) |
+| UI | Frameless custom window, Mica/Acrylic, sidebar + player bar, keyboard-first | Liquid Glass tab bar and controls, native stacks and search, haptics, sheets | Material 3: navigation bar, bottom sheets, dialogs, ripples, edge to edge, back gesture |
+| Download | `Lyrix-Setup.exe` (installer) and `Lyrix-Portable.exe` | `Lyrix-unsigned.ipa` → install free with Sideloadly/AltStore | `Lyrix.apk` → open it on the phone and install |
+| Guide | [docs/WINDOWS.md](docs/WINDOWS.md) | [docs/IOS.md](docs/IOS.md) | [docs/ANDROID.md](docs/ANDROID.md) |
 
-Both apps share one design system, brand, domain model, music/lyrics clients,
+All apps share one design system, brand, domain model, music/lyrics clients,
 account system and sync engine (`packages/shared`). Each UI is built for its own
-platform.
+platform: the iPhone and Android apps are one Expo codebase that speaks Liquid
+Glass on iOS and Material 3 on Android.
 
 ## Features
 
@@ -26,14 +27,14 @@ platform.
 - **Time-synced lyrics** (LRCLIB): karaoke-style highlighting, smooth auto-scroll,
   tap or click a line to jump, ±offset, three text sizes, and plain-text fallback.
 - **Sing-along clock**: follow the lyrics in real time while the song plays anywhere.
-- **Local files**: open an MP3/FLAC/M4A on Windows, or import one on iPhone. The real
+- **Local files**: open an MP3/FLAC/M4A on Windows, or import one on your phone. The real
   audio drives the lyrics, so sync is exact.
 - **30-second previews** of any track.
 - **Favorites, playlists and history**, offline-first.
-- **Accounts and sync** between Windows and iPhone. The sync server is built into the
+- **Accounts and sync** between Windows, iPhone and Android. The sync server is built into the
   Windows app ("Host sync on this PC"), so there's no cloud bill. See
   [docs/SYNC-SERVER.md](docs/SYNC-SERVER.md).
-- Dark and light themes, the same brand and motion language on both platforms.
+- Dark and light themes, the same brand and motion language on every platform.
 
 ## Get the apps (free)
 
@@ -52,6 +53,13 @@ with your free Apple ID using Sideloadly or AltStore. Step-by-step instructions 
 Publishing on the App Store needs Apple's paid developer program. The project is
 ready for that (EAS Build/Submit), but personal use never needs it.
 
+**Android:** **Actions → Android build → Artifacts → `Lyrix-apk`**, or `Lyrix.apk` on the
+**Releases** page for tagged versions. Open it on the phone, allow installing from that
+source, and tap **Install** (if Play Protect says "Unknown app", choose **Install anyway**).
+Step-by-step instructions, updates and signing with your own key are in
+[docs/ANDROID.md](docs/ANDROID.md#0-the-100-free-way-to-get-lyrix-on-your-android-phone).
+The Play Store is optional (a one-time developer fee) and never needed for personal use.
+
 ## Build it yourself
 
 Requirements: **Node.js 22.13+** and **Rust** (stable, via rustup). On Windows,
@@ -64,8 +72,9 @@ npm install                      # all workspaces
 npm run desktop:dev              # run with hot reload
 npm run desktop:dist             # → target/release/bundle/nsis/*-setup.exe (+ target/release/Lyrix.exe)
 
-# iPhone app
-cd apps/mobile && npx expo start # Expo dev server (press i for the iOS Simulator on a Mac)
+# iPhone and Android app
+cd apps/mobile && npx expo start # Expo dev server (i: iOS Simulator on a Mac, a: Android emulator)
+# Android APK (JDK 17 + Android SDK): npx expo prebuild -p android, then ./gradlew assembleRelease in android/
 
 # Sync server (standalone)
 npm run server:start             # cargo run -p lyrix-sync --release → http://localhost:8787
@@ -82,12 +91,12 @@ cargo clippy --workspace
 Lyrix/
 ├── packages/shared/      design tokens, types, music & lyrics API, LRC parser, library + sync engine (TS)
 ├── apps/desktop/         Windows app: React UI (src/renderer) + Rust backend (src-tauri)
-├── apps/mobile/          iPhone app: Expo Router screens, Liquid Glass components
+├── apps/mobile/          iPhone + Android app: Expo Router screens, Liquid Glass (iOS) and Material 3 (Android) components
 ├── crates/lyrix-sync/    sync server in Rust (axum + SQLite): library, binary, Dockerfile, e2e tests
 ├── assets/brand/         logo and icon sources (SVG); `npm run brand:render` regenerates all icons
-├── scripts/              icon rendering, Windows UI smoke test
-├── docs/                 ARCHITECTURE, WINDOWS, IOS, SYNC-SERVER guides
-└── .github/workflows/    CI, Windows installer build, iOS build
+├── scripts/              icon rendering, Windows UI and Android emulator smoke tests
+├── docs/                 ARCHITECTURE, WINDOWS, IOS, ANDROID, SYNC-SERVER guides
+└── .github/workflows/    CI, Windows installer build, iOS build, Android APK build
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
