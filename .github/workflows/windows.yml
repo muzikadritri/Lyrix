@@ -55,6 +55,7 @@ jobs:
           if (-not $exe) { throw 'Release executable not found' }
           Copy-Item $exe release/Lyrix-Portable.exe
           Get-ChildItem release | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+          Get-FileHash release/*.exe -Algorithm SHA256 | ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } | Tee-Object release/SHA256SUMS.txt
 
       - name: Silent install
         shell: pwsh
@@ -109,6 +110,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/Lyrix-Setup.exe release/Lyrix-Portable.exe \
+          gh release create "$GITHUB_REF_NAME" release/Lyrix-Setup.exe release/Lyrix-Portable.exe release/SHA256SUMS.txt \
             --title "Lyrix $GITHUB_REF_NAME" --generate-notes || \
-          gh release upload "$GITHUB_REF_NAME" release/Lyrix-Setup.exe release/Lyrix-Portable.exe --clobber
+          gh release upload "$GITHUB_REF_NAME" release/Lyrix-Setup.exe release/Lyrix-Portable.exe release/SHA256SUMS.txt --clobber

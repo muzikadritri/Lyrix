@@ -118,6 +118,19 @@ pub fn run() {
                     let _ = host.start(port).await;
                 });
             }
+
+            // Safety net: the renderer reveals the window after its first
+            // paint. If it never does (script error, very slow WebView2
+            // start), show the window anyway so the app never looks dead.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                if let Some(window) = handle.get_webview_window(MAIN) {
+                    if !window.is_visible().unwrap_or(true) {
+                        let _ = window.show();
+                    }
+                }
+            });
             Ok(())
         })
         .on_window_event(|window, event| {

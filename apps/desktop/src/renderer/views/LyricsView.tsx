@@ -99,8 +99,16 @@ function SyncedLyrics({ lines, durationMs, settings, aligned }: { lines: LyricLi
       const idx = Math.max(0, activeRef.current);
       const line = lineEls.current[idx];
       if (!line) return;
-      const target = line.offsetTop - el.clientHeight * 0.36 + line.offsetHeight / 2;
-      animateScroll(el, Math.max(0, target), instant ? 0 : 680, scrollState.current);
+      // Only ever move this scroller (never scrollIntoView, which would also
+      // scroll the view and the window). The line's position is measured
+      // relative to the scroller itself, and the line is centred in it.
+      const top =
+        line.offsetParent === el
+          ? line.offsetTop
+          : line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      const target = top + line.offsetHeight / 2 - el.clientHeight / 2;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      animateScroll(el, Math.min(max, Math.max(0, target)), instant ? 0 : 680, scrollState.current);
     },
     [],
   );

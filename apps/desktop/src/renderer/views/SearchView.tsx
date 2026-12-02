@@ -1,4 +1,4 @@
-import { formatTime, type Track } from '@lyrix/shared';
+import { formatTime, pluralize, type Track } from '@lyrix/shared';
 import { useStore } from '@lyrix/shared/react';
 import { useEffect, useRef, useState } from 'react';
 import { Artwork } from '../components/Artwork';
@@ -133,7 +133,7 @@ export function SearchView() {
       <header className="page-header">
         <div>
           <h1 className="truncate">Results for “{debounced}”</h1>
-          {results.status === 'success' && <p className="page-sub">{tracks.length === 0 ? 'No songs found' : `${tracks.length} songs`}</p>}
+          {results.status === 'success' && <p className="page-sub">{tracks.length === 0 ? 'No songs found' : pluralize(tracks.length, 'song')}</p>}
         </div>
       </header>
       {results.status === 'error' && !tracks.length ? (

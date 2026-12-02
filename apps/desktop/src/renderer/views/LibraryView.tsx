@@ -65,7 +65,7 @@ export function LibraryView({ tab = 'favorites' }: { tab?: 'favorites' | 'playli
         <section className="section">
           <div className="playlist-grid">
             <button className="playlist-card is-new" onClick={() => playlistEditor.create()} data-testid="new-playlist">
-              <span className="new-icon">
+              <span className="card-art new-icon">
                 <Plus size={28} />
               </span>
               <span className="pc-title">New playlist</span>
@@ -73,7 +73,9 @@ export function LibraryView({ tab = 'favorites' }: { tab?: 'favorites' | 'playli
             </button>
             {playlists.map((p) => (
               <button key={p.id} className="playlist-card" onClick={() => nav.push({ name: 'playlist', id: p.id })} data-testid="playlist-card">
-                <Mosaic tracks={p.tracks} size="100%" />
+                <span className="card-art">
+                  <Mosaic tracks={p.tracks} size="100%" />
+                </span>
                 <span className="pc-title truncate">{p.name}</span>
                 <span className="pc-sub">
                   {pluralize(p.tracks.length, 'song')}

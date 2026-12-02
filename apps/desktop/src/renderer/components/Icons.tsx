@@ -5,6 +5,7 @@ export {
   ChevronLeft,
   ChevronRight,
   CircleX,
+  Clock,
   Cloud,
   CloudOff,
   Copy,

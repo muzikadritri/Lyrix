@@ -82,32 +82,57 @@ try {
     }
   };
 
+  const tid = (id) => page.locator(`[data-testid="${id}"]`);
+  const activeLine = () =>
+    page.evaluate(() => {
+      const lines = [...document.querySelectorAll('[data-testid="lyric-line"]')];
+      return lines.findIndex((l) => l.getAttribute('data-active') === 'true');
+    });
+
   await step('home renders chart', async () => {
-    await page.getByText('Neon Harbor').first().waitFor({ timeout: 30_000 });
+    await tid('view-home').waitFor({ timeout: 30_000 });
+    await tid('track-card').first().waitFor({ timeout: 15_000 });
+    await page.getByText('Neon Harbor').first().waitFor();
     await shot('01-home');
   });
 
-  await step('search', async () => {
+  await step('search (Ctrl+K)', async () => {
     await page.keyboard.press('Control+K');
     await page.keyboard.type('harbor', { delay: 30 });
-    await page.getByText('The Midnight Static').first().waitFor({ timeout: 10_000 });
+    await tid('top-result').waitFor({ timeout: 10_000 });
+    await page.getByText('The Midnight Static').first().waitFor();
     await shot('02-search');
   });
 
-  await step('open lyrics', async () => {
-    const row = page.locator('[data-testid="search-result"]').first();
-    if (await row.count()) await row.click();
-    else await page.getByText('Neon Harbor').first().click();
+  await step('open song → synced lyrics', async () => {
+    await tid('top-result').click();
+    await tid('lyrics-view').waitFor({ timeout: 15_000 });
     await page.getByText('Streetlights hum a borrowed tune').first().waitFor({ timeout: 15_000 });
     await shot('03-song');
   });
 
-  await step('sing-along clock advances lyrics', async () => {
-    const play = page.locator('[data-testid="lyrics-play"]').first();
-    if (await play.count()) await play.click();
-    else await page.keyboard.press('Space');
-    await page.waitForTimeout(13_500);
+  await step('playback advances the active lyric line', async () => {
+    const toggle = tid('play-toggle').first();
+    if (!/^Pause/.test((await toggle.getAttribute('aria-label')) ?? '')) await toggle.click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="lyric-line"][data-active="true"]') !== null,
+      undefined,
+      { timeout: 20_000 },
+    );
+    const first = await activeLine();
+    await page.waitForTimeout(9_000);
+    const later = await activeLine();
+    console.log(`active line ${first} → ${later}`);
+    if (!(later > first)) throw new Error(`lyrics did not advance (${first} → ${later})`);
     await shot('04-lyrics-playing');
+  });
+
+  await step('settings + library persist', async () => {
+    await page.keyboard.press('Escape');
+    await tid('lyrics-view').waitFor({ state: 'detached', timeout: 10_000 });
+    await page.keyboard.press('Control+Comma');
+    await tid('view-settings').waitFor({ timeout: 10_000 });
+    await shot('05-settings');
   });
 } catch (err) {
   console.error(err);

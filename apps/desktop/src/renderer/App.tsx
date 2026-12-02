@@ -124,7 +124,9 @@ export function App({ info }: { info: AppInfo }) {
       },
     });
     const offOpen = bridge.media.onOpenFile((path) => void openAudioPath(path));
-    void bridge.media.takeLaunchFiles().then((files) => files[0] && openAudioPath(files[0]));
+    void bridge.media.takeLaunchFiles().then((files) => {
+      if (files[0]) void openAudioPath(files[0]);
+    });
     return () => {
       offDrop();
       offOpen();
