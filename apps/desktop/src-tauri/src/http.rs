@@ -9,7 +9,14 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
-const ALLOWED_HOSTS: &[&str] = &["itunes.apple.com", "rss.applemarketingtools.com", "lrclib.net"];
+/// (host, path prefix) pairs the renderer may fetch.
+const ALLOWED: &[(&str, &str)] = &[
+    ("itunes.apple.com", "/"),
+    ("rss.applemarketingtools.com", "/"),
+    ("lrclib.net", "/"),
+    // YouTube Data API v3 (finding full songs, with the user's own free key).
+    ("www.googleapis.com", "/youtube/v3/"),
+];
 const USER_AGENT: &str = concat!("Lyrix/", env!("CARGO_PKG_VERSION"), " (music lyrics app; Windows & iOS)");
 
 pub struct Http {
@@ -37,7 +44,11 @@ pub struct HttpResult {
 
 fn allowed(url: &str) -> bool {
     match url::Url::parse(url) {
-        Ok(u) => u.scheme() == "https" && u.host_str().is_some_and(|h| ALLOWED_HOSTS.contains(&h)),
+        Ok(u) => {
+            u.scheme() == "https"
+                && u.port().is_none()
+                && u.host_str().is_some_and(|h| ALLOWED.iter().any(|(host, prefix)| h == *host && u.path().starts_with(prefix)))
+        }
         Err(_) => false,
     }
 }
@@ -79,5 +90,8 @@ mod tests {
         assert!(!allowed("https://evil.example.com/"));
         assert!(!allowed("https://lrclib.net.evil.com/"));
         assert!(!allowed("not a url"));
+        assert!(allowed("https://www.googleapis.com/youtube/v3/search?q=x&key=k"));
+        assert!(!allowed("https://www.googleapis.com/drive/v3/files"));
+        assert!(!allowed("https://www.googleapis.com:8443/youtube/v3/search"));
     }
 }

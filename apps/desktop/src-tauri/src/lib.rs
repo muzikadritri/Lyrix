@@ -2,11 +2,13 @@
 //!
 //! The React UI (apps/desktop/src/renderer) talks to these commands through
 //! `@tauri-apps/api`. Everything here is local: storage on disk, a tiny HTTP
-//! proxy for the public music/lyrics APIs, tag reading for local files, Windows
-//! shell integration and an optional embedded sync server.
+//! proxy for the public music/lyrics APIs (and YouTube search with the user's
+//! own key), tag reading for local files, Windows shell integration, "now
+//! playing" from other apps and an optional embedded sync server.
 
 mod http;
 mod media;
+mod nowplaying;
 mod shell;
 mod storage;
 mod sync_host;
@@ -85,6 +87,7 @@ pub fn run() {
         .manage(http::Http::new())
         .manage(ShellState::default())
         .manage(LaunchFiles(Mutex::new(media::audio_args(std::env::args()))))
+        .manage(nowplaying::NowPlayingState::new(std::env::var("LYRIX_FIXTURES").as_deref() == Ok("1")))
         .setup(|app| {
             let dir = data_dir(app);
             std::fs::create_dir_all(&dir)?;
@@ -156,6 +159,8 @@ pub fn run() {
             sync_host::sync_host_status,
             sync_host::sync_host_start,
             sync_host::sync_host_stop,
+            nowplaying::now_playing,
+            nowplaying::now_playing_control,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lyrix");

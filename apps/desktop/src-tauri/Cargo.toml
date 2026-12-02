@@ -33,6 +33,8 @@ lyrix-sync = { path = "../../../crates/lyrix-sync", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-version = "0.1"
+# System Media Transport Controls: "now playing" from Spotify, browsers, …
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage", "Storage_Streams"] }
 
 [features]
 default = ["sync-host"]
