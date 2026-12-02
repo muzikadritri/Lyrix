@@ -55,8 +55,8 @@ position automatically, switching with every song.
 This uses the Windows media controls (the same information as the volume flyout),
 so it needs no Spotify login and no Spotify API access. It also works with
 YouTube Music, YouTube, SoundCloud and others in Chrome, Edge or Firefox, and with
-most other music players. You can turn it off in **Settings → Full songs →
-Follow other apps**.
+most other music players. You can turn it off in **Settings → Other apps →
+Lyrics for what's playing**.
 
 On iPhone and Android, apps can't read what another app is playing. Use **Open in
 Spotify**, then sing along in Lyrix (start the song, tap a line to line up the
