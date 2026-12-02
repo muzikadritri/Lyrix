@@ -1,0 +1,52 @@
+# Lyrix for iPhone
+
+Expo SDK 58 · React Native 0.88 · expo-router · TypeScript. Bundle id `app.lyrix.mobile`, URL scheme `lyrix://`, iOS 16.4+, iPhone only.
+
+## Run
+
+From the repo root, after `npm install`:
+
+```sh
+cd apps/mobile
+npx expo start            # Expo Go / simulator
+npm run ios               # local native build (macOS + Xcode)
+npm run web               # browser preview of the same UI
+npm run typecheck
+```
+
+The app uses the shared core in `packages/shared` (music search, synced lyrics, library, account and sync) straight from TypeScript source.
+
+## Sync server
+
+Favorites and playlists sync through the free Lyrix sync server. Usually you run it from Lyrix for Windows ("Host sync on this PC"), then enter the address it shows, such as `http://192.168.1.20:8787`, in **Settings → Sign in**. Plain `http://` works on the local network: the app sets `NSAllowsLocalNetworking` and asks for local network access the first time it connects.
+
+To pre-fill the address in a build, set `EXPO_PUBLIC_LYRIX_SYNC_URL` (in `eas.json` → `build.base.env`, or in your shell for `expo start`).
+
+## Build for devices and the App Store (EAS)
+
+```sh
+npm i -g eas-cli
+eas login
+eas init                                  # links the project and writes extra.eas.projectId to app.json
+npm run build:ios:simulator               # .app for the iOS Simulator
+npm run build:ios:preview                 # ad-hoc .ipa for registered devices
+npm run build:ios                         # App Store .ipa (build number auto-increments)
+npm run submit:ios                        # upload to App Store Connect
+```
+
+Before `submit:ios`, replace the `REPLACE_WITH_…` values in `eas.json` → `submit.production.ios` with your Apple ID, App Store Connect app id and team id. EAS manages signing certificates and provisioning profiles for you.
+
+To get an Xcode project instead: `npx expo prebuild --platform ios --clean` writes `ios/Lyrix.xcworkspace` (scheme `Lyrix`), then `cd ios && pod install`. `ios/` is generated and git-ignored.
+
+## Native features
+
+- Liquid Glass (`expo-glass-effect`) on iOS 26 for the tab bar, mini player, player controls and pills, with a blur fallback on earlier iOS and when Reduce Transparency is on.
+- Native large-title headers, a native search bar, a form-sheet account screen, SF Symbols, iOS action sheets and alerts.
+- Haptics for selection, toggles, favorites and errors (can be turned off in Settings).
+- Safe areas throughout; light, dark or system appearance.
+- Lyrics follow a sing-along clock, or the real audio when you open a file under **Settings → Play an Audio File**. Background audio and lock-screen controls work for local files. 30-second previews play when the catalog has one.
+- Deep links: `lyrix://search`, `lyrix://library`, `lyrix://settings`, `lyrix://player`.
+
+## Screenshots
+
+`screenshots/` holds captures of the web build at iPhone 15 Pro size, taken with fixture data. On a device the glass, headers and search bar are the native iOS versions.

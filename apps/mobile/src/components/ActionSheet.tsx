@@ -1,7 +1,7 @@
 import { createStore } from '@lyrix/shared';
 import { useStore } from '@lyrix/shared/react';
 import { ActionSheetIOS, Alert, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme';
 import { Text } from './Text';
@@ -92,12 +92,12 @@ export function ActionSheetHost() {
     <Modal visible={request !== null} transparent animationType="none" onRequestClose={close}>
       {request && (
         <View style={StyleSheet.absoluteFill}>
-          <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[StyleSheet.absoluteFill, styles.backdrop, { backgroundColor: colors.overlay }]}>
+          {/* No exit animations: the modal hides at once, and a lingering exit clone would block the next sheet. */}
+          <Animated.View entering={FadeIn.duration(160)} style={[StyleSheet.absoluteFill, styles.backdrop, { backgroundColor: colors.overlay }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Dismiss" />
           </Animated.View>
           <Animated.View
-            entering={SlideInDown.springify().damping(22)}
-            exiting={SlideOutDown.duration(180)}
+            entering={SlideInDown.duration(260)}
             style={[styles.sheet, { paddingBottom: insets.bottom + 10 }]}
           >
             <View style={[styles.group, { backgroundColor: colors.cell }]}>
@@ -112,8 +112,8 @@ export function ActionSheetHost() {
                   key={a.label}
                   onPress={() => {
                     close();
-                    // Let this sheet finish leaving before an action opens another one.
-                    setTimeout(a.onPress, 240);
+                    // Let the modal close before an action opens another sheet or a prompt.
+                    setTimeout(a.onPress, 120);
                   }}
                   style={({ pressed }) => [
                     styles.action,

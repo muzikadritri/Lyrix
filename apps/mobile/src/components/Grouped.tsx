@@ -1,5 +1,5 @@
 import { Children, isValidElement, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { haptics } from '../lib/haptics';
 import { useAppTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
@@ -114,6 +114,8 @@ export function SwitchRow({
             onValueChange(v);
           }}
           trackColor={{ true: colors.accent, false: undefined }}
+          // iOS draws its own white thumb; the web fallback would otherwise tint it teal.
+          {...(Platform.OS === 'web' ? { thumbColor: '#FFFFFF', activeThumbColor: '#FFFFFF' } : null)}
           accessibilityLabel={row.title}
         />
       }

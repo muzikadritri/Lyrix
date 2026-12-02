@@ -11,7 +11,6 @@ import { haptics } from '../lib/haptics';
 export function Scrubber({ positionMs, durationMs, onSeek }: { positionMs: number; durationMs: number; onSeek: (ms: number) => void }) {
   const [width, setWidth] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
-  const startX = useRef(0);
   const disabled = durationMs <= 0;
 
   const shown = drag ?? positionMs;
@@ -32,7 +31,6 @@ export function Scrubber({ positionMs, durationMs, onSeek }: { positionMs: numbe
         onMoveShouldSetResponder={() => !disabled}
         onResponderTerminationRequest={() => false}
         onResponderGrant={(e: GestureResponderEvent) => {
-          startX.current = e.nativeEvent.locationX;
           haptics.selection();
           setDrag(toMs(e.nativeEvent.locationX));
         }}

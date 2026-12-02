@@ -10,14 +10,6 @@
         "EXPO_PUBLIC_LYRIX_SYNC_URL": ""
       }
     },
-    "development": {
-      "extends": "base",
-      "developmentClient": true,
-      "distribution": "internal",
-      "ios": {
-        "resourceClass": "m-medium"
-      }
-    },
     "simulator": {
       "extends": "base",
       "ios": {
@@ -27,7 +19,6 @@
     "preview": {
       "extends": "base",
       "distribution": "internal",
-      "channel": "preview",
       "ios": {
         "resourceClass": "m-medium"
       }
@@ -35,7 +26,6 @@
     "production": {
       "extends": "base",
       "autoIncrement": true,
-      "channel": "production",
       "ios": {
         "resourceClass": "m-medium"
       }

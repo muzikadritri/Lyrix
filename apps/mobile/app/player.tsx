@@ -52,7 +52,7 @@ function RoundButton({
 function Background({ track }: { track: Track }) {
   const [a, b] = gradientFor(`${track.album ?? track.title}${track.artist}`);
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none">
       <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       {track.artworkUrl ? (
         <Image
@@ -388,7 +388,8 @@ export default function PlayerScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#08080B' },
+  root: { flex: 1, backgroundColor: '#08080B', overflow: 'hidden' },
+  clip: { overflow: 'hidden' },
   center: { alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
   bgImage: { transform: [{ scale: 1.35 }], opacity: 0.95 },
