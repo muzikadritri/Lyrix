@@ -153,6 +153,70 @@ function matches(s: FixtureSong, q: string): boolean {
 }
 
 /** Resolve a request URL to a canned response, or null if not a fixture URL. */
+/** Any key works in fixtures mode except these two, which simulate errors. */
+export const FIXTURE_YOUTUBE_KEYS = { valid: 'fixture-youtube-key', invalid: 'invalid-key', quota: 'quota-key' } as const;
+
+interface FixtureVideo {
+  id: string;
+  title: string;
+  channelTitle: string;
+  durationMs: number;
+  embeddable: boolean;
+  songId: number;
+}
+
+/**
+ * Fictional YouTube results per song: the "Artist - Topic" art track (the
+ * right match), a longer music video and a live version (decoys).
+ */
+export const FIXTURE_VIDEOS: FixtureVideo[] = SONGS.flatMap((s, i) => {
+  const n = String(i + 1).padStart(2, '0');
+  return [
+    { id: `LyrixTopic${n.slice(-1)}`, title: s.title, channelTitle: `${s.artist} - Topic`, durationMs: s.durationMs + 400, embeddable: true, songId: s.id },
+    { id: `LyrixVideo${n.slice(-1)}`, title: `${s.artist} - ${s.title} (Official Video)`, channelTitle: `${s.artist.replace(/\s+/g, '')}VEVO`, durationMs: s.durationMs + 38_000, embeddable: true, songId: s.id },
+    { id: `LyrixLive0${n.slice(-1)}`, title: `${s.title} (Live at the Roundhouse)`, channelTitle: s.artist, durationMs: s.durationMs + 21_000, embeddable: true, songId: s.id },
+  ];
+});
+
+function isoDuration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  return `PT${Math.floor(total / 60)}M${total % 60}S`;
+}
+
+function youtubeError(status: number, reason: string, message: string) {
+  return { status, body: { error: { code: status, message, errors: [{ reason, message }] } } };
+}
+
+function youtubeFixture(u: URL): { status: number; body: unknown } | null {
+  const p = u.searchParams;
+  const key = p.get('key') ?? '';
+  if (!key) return youtubeError(403, 'forbidden', 'The request is missing a valid API key.');
+  if (key === FIXTURE_YOUTUBE_KEYS.invalid) return youtubeError(400, 'keyInvalid', 'API key not valid. Please pass a valid API key.');
+  if (key === FIXTURE_YOUTUBE_KEYS.quota) return youtubeError(403, 'quotaExceeded', 'The request cannot be completed because you have exceeded your quota.');
+  const path = u.pathname.replace('/youtube/v3/', '');
+  if (path === 'i18nLanguages') return { status: 200, body: { items: [{ id: 'en', snippet: { hl: 'en', name: 'English' } }] } };
+  if (path === 'search') {
+    const words = (p.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const songs = SONGS.filter((s) => words.every((w) => matches(s, w)));
+    const items = FIXTURE_VIDEOS.filter((v) => songs.some((s) => s.id === v.songId))
+      .slice(0, Number(p.get('maxResults') ?? 5))
+      // search.list returns HTML-escaped titles
+      .map((v) => ({ id: { kind: 'youtube#video', videoId: v.id }, snippet: { title: v.title.replace(/'/g, '&#39;'), channelTitle: v.channelTitle } }));
+    return { status: 200, body: { items } };
+  }
+  if (path === 'videos') {
+    const ids = (p.get('id') ?? '').split(',');
+    const items = FIXTURE_VIDEOS.filter((v) => ids.includes(v.id)).map((v) => ({
+      id: v.id,
+      snippet: { title: v.title, channelTitle: v.channelTitle, thumbnails: {} },
+      contentDetails: { duration: isoDuration(v.durationMs) },
+      status: { embeddable: v.embeddable, privacyStatus: 'public' },
+    }));
+    return { status: 200, body: { items } };
+  }
+  return null;
+}
+
 export function fixtureResponse(url: string): { status: number; body: unknown } | null {
   let u: URL;
   try {
@@ -161,6 +225,7 @@ export function fixtureResponse(url: string): { status: number; body: unknown } 
     return null;
   }
   const p = u.searchParams;
+  if (u.hostname === 'www.googleapis.com' && u.pathname.startsWith('/youtube/v3/')) return youtubeFixture(u);
   if (u.hostname === 'itunes.apple.com' && u.pathname === '/search') {
     const term = (p.get('term') ?? '').trim();
     const words = term.toLowerCase().split(/\s+/).filter(Boolean);

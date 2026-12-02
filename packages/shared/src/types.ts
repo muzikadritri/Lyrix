@@ -1,5 +1,8 @@
-/** Where a track's metadata came from. */
-export type TrackSource = 'itunes' | 'local';
+/**
+ * Where a track's metadata came from: the iTunes catalog, a local audio
+ * file, or another app's media session ("now playing" from Spotify etc.).
+ */
+export type TrackSource = 'itunes' | 'local' | 'external';
 
 export interface Track {
   /** Stable id, namespaced by source: `itunes:1440841365` or `local:<hash>`. */
@@ -111,6 +114,17 @@ export interface Settings {
   windowMaterial: 'mica' | 'acrylic' | 'none';
   /** Windows only. */
   minimizeToTray: boolean;
+  /**
+   * Free YouTube Data API v3 key used to find full-length songs. Songs play
+   * in YouTube's official embedded player. Empty = previews / sing-along only.
+   */
+  youtubeApiKey: string;
+  /** Play the full song through YouTube when a match is found. */
+  fullSongs: boolean;
+  /** Service used by the "Open in …" button. */
+  openIn: 'spotify' | 'youtubeMusic' | 'youtube' | 'appleMusic';
+  /** Windows: follow what Spotify / other players are playing and show its lyrics. */
+  followNowPlaying: boolean;
 }
 
 /* ----------------------------- Sync protocol ----------------------------- */

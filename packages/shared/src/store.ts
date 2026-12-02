@@ -40,6 +40,7 @@ export const STORAGE_KEYS = {
   library: 'lyrix.library.v1',
   settings: 'lyrix.settings.v1',
   session: 'lyrix.session.v1',
+  youtube: 'lyrix.youtube.v1',
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -53,6 +54,10 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   windowMaterial: 'mica',
   minimizeToTray: false,
+  youtubeApiKey: '',
+  fullSongs: true,
+  openIn: 'spotify',
+  followNowPlaying: true,
 };
 
 export function hydrateSettings(raw: unknown, defaults: Settings = DEFAULT_SETTINGS): Settings {
@@ -64,6 +69,12 @@ export function hydrateSettings(raw: unknown, defaults: Settings = DEFAULT_SETTI
   if (!['mica', 'acrylic', 'none'].includes(merged.windowMaterial)) merged.windowMaterial = defaults.windowMaterial;
   if (typeof merged.lyricOffsetMs !== 'number' || !Number.isFinite(merged.lyricOffsetMs)) merged.lyricOffsetMs = 0;
   if (typeof merged.country !== 'string' || !/^[A-Za-z]{2}$/.test(merged.country)) merged.country = defaults.country;
+  if (!['spotify', 'youtubeMusic', 'youtube', 'appleMusic'].includes(merged.openIn)) merged.openIn = defaults.openIn;
+  if (typeof merged.youtubeApiKey !== 'string') merged.youtubeApiKey = '';
+  else merged.youtubeApiKey = merged.youtubeApiKey.trim();
+  for (const k of ['fullSongs', 'followNowPlaying', 'autoScroll', 'karaokeFill', 'haptics', 'minimizeToTray'] as const) {
+    if (typeof merged[k] !== 'boolean') merged[k] = defaults[k];
+  }
   return merged;
 }
 

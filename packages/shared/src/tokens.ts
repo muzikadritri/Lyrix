@@ -1,6 +1,6 @@
 /**
  * Lyrix design system — the single source of truth for brand, color, type,
- * spacing, radius and motion. Both the Windows (Electron) and iPhone (Expo)
+ * spacing, radius and motion. The Windows (Tauri) and phone (Expo)
  * apps consume these values; each platform maps them onto its own primitives
  * (CSS custom properties on desktop, StyleSheet values on iOS).
  */

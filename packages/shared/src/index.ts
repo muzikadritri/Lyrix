@@ -8,4 +8,7 @@ export * from './store';
 export * from './sync';
 export * from './playback';
 export * from './format';
+export * from './youtube';
+export * from './nowplaying';
+export * from './services';
 export { LyrixCore, type LyrixCoreOptions } from './core';

@@ -111,14 +111,20 @@ export function cleanArtist(artist: string): string {
   return artist.split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b|\band\b)\s*/i)[0]!.trim() || artist;
 }
 
-function normalize(s: string): string {
+/**
+ * Lower-cases, strips accents and punctuation. Unicode-aware, so titles in
+ * any script (Cyrillic, CJK, Arabic, …) keep their letters.
+ */
+export function normalizeText(s: string): string {
   return s
     .toLowerCase()
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
+
+const normalize = normalizeText;
 
 /** Score a candidate lyric record against a track (higher is better). */
 export function scoreLyricMatch(track: Track, rec: LrclibRecord): number {

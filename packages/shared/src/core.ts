@@ -1,6 +1,6 @@
 import type { HttpClient } from './http';
 import * as lib from './library';
-import { MusicApi } from './music';
+import { cleanArtist, cleanTitle, MusicApi } from './music';
 import {
   createStore,
   DEFAULT_SETTINGS,
@@ -11,8 +11,18 @@ import {
   type KeyValueStorage,
   type Store,
 } from './store';
+import { type NowPlaying, nowPlayingKey, pickTrackForNowPlaying, trackFromNowPlaying } from './nowplaying';
 import { normalizeServerUrl, SyncClient, SyncEngine, type SyncStatus } from './sync';
 import type { LibraryState, Playlist, Session, Settings, Track, User } from './types';
+import {
+  hydrateYouTubeMatches,
+  isMatchFresh,
+  parseYouTubeId,
+  rememberMatch,
+  YouTubeApi,
+  YouTubeError,
+  type YouTubeMatch,
+} from './youtube';
 
 export interface LyrixCoreOptions {
   /** Where library + settings live (JSON files on Windows, AsyncStorage on iOS). */
@@ -38,6 +48,11 @@ export class LyrixCore {
   readonly session: Store<Session | null> = createStore<Session | null>(null);
   readonly music: MusicApi;
   readonly sync: SyncEngine;
+  /** Finds full-length songs for YouTube's official embedded player. */
+  readonly youtube: YouTubeApi;
+  /** Remembered track → YouTube video matches (persisted, per device). */
+  readonly youtubeMatches: Store<Record<string, YouTubeMatch>> = createStore<Record<string, YouTubeMatch>>({});
+  private nowPlayingCache = new Map<string, Track>();
   private defaults: Settings;
   private disposers: (() => void)[] = [];
   private flushers: (() => Promise<void>)[] = [];
@@ -52,6 +67,11 @@ export class LyrixCore {
       getSession: () => this.session.getState(),
       onUnauthorized: () => void this.signOut({ keepLocal: true }),
       fetchImpl: options.fetchImpl,
+    });
+    this.youtube = new YouTubeApi({
+      http: options.http,
+      getApiKey: () => this.settings.getState().youtubeApiKey,
+      getCountry: () => this.settings.getState().country,
     });
   }
 
@@ -68,6 +88,7 @@ export class LyrixCore {
       persistStore(this.library, storage, STORAGE_KEYS.library, lib.hydrateLibrary, 400),
       persistStore(this.settings, storage, STORAGE_KEYS.settings, (raw) => hydrateSettings(raw, this.defaults), 150),
       persistStore(this.session, secure, STORAGE_KEYS.session, hydrateSession, 0),
+      persistStore(this.youtubeMatches, storage, STORAGE_KEYS.youtube, hydrateYouTubeMatches, 500),
     ]);
     for (const r of results) {
       this.disposers.push(r.dispose);
@@ -151,6 +172,96 @@ export class LyrixCore {
 
   resetSettings(): void {
     this.settings.setState({ ...this.defaults });
+  }
+
+  /* --------------------------- Full songs (YouTube) ---------------------- */
+
+  /** The remembered video for a track (undefined = never searched). */
+  youtubeMatchFor(trackId: string): YouTubeMatch | undefined {
+    return this.youtubeMatches.getState()[trackId];
+  }
+
+  /**
+   * Finds the YouTube video to play a track in full. Returns null when
+   * none fits. Throws a `YouTubeError` when there's no key, the key is bad
+   * or the daily quota is used up, unless a match is already remembered.
+   */
+  async findYouTubeVideo(track: Track, options: { signal?: AbortSignal; force?: boolean } = {}): Promise<YouTubeMatch | null> {
+    const known = this.youtubeMatchFor(track.id);
+    if (!options.force && isMatchFresh(known)) return known.videoId ? known : null;
+    if (known?.manual) return known;
+    const video = await this.youtube.findForTrack(track, options.signal);
+    const match: YouTubeMatch = video
+      ? { videoId: video.id, title: video.title, channel: video.channel, durationMs: video.durationMs, matchedAt: Date.now() }
+      : { videoId: null, matchedAt: Date.now() };
+    this.youtubeMatches.setState((m) => rememberMatch(m, track.id, match));
+    return video ? match : null;
+  }
+
+  /** Uses a pasted YouTube link (or id) for this track. Works without a key. */
+  setYouTubeLink(track: Track, input: string): YouTubeMatch {
+    const videoId = parseYouTubeId(input);
+    if (!videoId) throw new YouTubeError('invalid_link', 'That is not a YouTube link.');
+    const match: YouTubeMatch = { videoId, manual: true, matchedAt: Date.now() };
+    this.youtubeMatches.setState((m) => rememberMatch(m, track.id, match));
+    // Fill in title/duration in the background when a key is available.
+    if (this.youtube.hasKey) {
+      void this.youtube
+        .videos([videoId])
+        .then(([v]) => {
+          if (!v) return;
+          this.youtubeMatches.setState((m) =>
+            m[track.id]?.videoId === videoId ? { ...m, [track.id]: { ...m[track.id]!, title: v.title, channel: v.channel, durationMs: v.durationMs } } : m,
+          );
+        })
+        .catch(() => undefined);
+    }
+    return match;
+  }
+
+  /** Forgets the remembered video (the next play searches again). */
+  clearYouTubeMatch(trackId: string): void {
+    this.youtubeMatches.setState((m) => {
+      if (!(trackId in m)) return m;
+      const next = { ...m };
+      delete next[trackId];
+      return next;
+    });
+  }
+
+  /** Checks a YouTube API key without saving it. */
+  async testYouTubeKey(key: string): Promise<{ ok: boolean; message: string }> {
+    try {
+      await this.youtube.testKey(key);
+      return { ok: true, message: 'Key works. Full songs are on.' };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Could not check the key' };
+    }
+  }
+
+  /* ------------------------ Now playing (other apps) --------------------- */
+
+  /**
+   * Maps what another app is playing (Spotify, a browser, …) to a catalog
+   * track with artwork and duration, falling back to a track built from the
+   * media session itself. Results are cached per song.
+   */
+  async resolveNowPlaying(np: NowPlaying, signal?: AbortSignal): Promise<Track> {
+    const key = nowPlayingKey(np);
+    const cached = this.nowPlayingCache.get(key);
+    if (cached) return cached;
+    let track: Track | null = null;
+    try {
+      const fallback = trackFromNowPlaying(np);
+      const results = await this.music.search(`${cleanArtist(fallback.artist)} ${cleanTitle(fallback.title)}`, { signal, limit: 10 });
+      track = pickTrackForNowPlaying(np, results);
+    } catch {
+      if (signal?.aborted) throw new Error('aborted');
+    }
+    track ??= trackFromNowPlaying(np);
+    if (this.nowPlayingCache.size > 200) this.nowPlayingCache.clear();
+    this.nowPlayingCache.set(key, track);
+    return track;
   }
 
   /* -------------------------------- Account ------------------------------ */
