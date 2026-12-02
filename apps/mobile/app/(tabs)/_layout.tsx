@@ -1,12 +1,14 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { GlassTabBar } from '../../src/components/GlassTabBar';
+import { MaterialTabBar } from '../../src/components/MaterialTabBar';
+import { material } from '../../src/lib/platform';
 import { useAppTheme } from '../../src/theme';
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
   return (
     <Tabs
-      tabBar={(props) => <GlassTabBar {...props} />}
+      tabBar={(props) => (material ? <MaterialTabBar {...props} /> : <GlassTabBar {...props} />)}
       screenOptions={{
         headerShown: false,
         animation: 'fade',
