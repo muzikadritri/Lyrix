@@ -1,4 +1,5 @@
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { material } from '../lib/platform';
 import { useAppTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { PressableScale } from './PressableScale';
@@ -26,19 +27,24 @@ export function Button({
   accessibilityLabel?: string;
 }) {
   const { colors } = useAppTheme();
+  // Material: filled, tonal, text and tonal-error buttons.
   const bg = {
     primary: colors.accent,
-    secondary: colors.surfaceStrong,
+    secondary: material ? colors.accentContainer : colors.surfaceStrong,
     plain: 'transparent',
     destructive: 'rgba(255,77,94,0.14)',
   }[variant];
   const fg = {
     primary: colors.textOnAccent,
-    secondary: colors.text,
+    secondary: material ? colors.onAccentContainer : colors.text,
     plain: colors.accent,
     destructive: colors.danger,
   }[variant];
-  const height = size === 'large' ? 52 : size === 'small' ? 34 : 44;
+  const height = material
+    ? size === 'large' ? 48 : size === 'small' ? 32 : 40
+    : size === 'large' ? 52 : size === 'small' ? 34 : 44;
+  const iconSize = material ? (size === 'small' ? 16 : 18) : size === 'small' ? 14 : 17;
+  const label = material ? (size === 'large' ? 'callout' : 'subhead') : size === 'small' ? 'footnote' : 'headline';
   return (
     <PressableScale
       onPress={onPress}
@@ -49,7 +55,14 @@ export function Button({
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       style={[
         styles.base,
-        { backgroundColor: bg, height, paddingHorizontal: size === 'small' ? 14 : 20, borderRadius: height / 2, opacity: disabled ? 0.45 : 1 },
+        {
+          backgroundColor: bg,
+          height,
+          paddingHorizontal: material ? (size === 'small' ? 12 : 24) : size === 'small' ? 14 : 20,
+          borderRadius: height / 2,
+          opacity: disabled ? 0.45 : 1,
+        },
+        material && styles.clip,
         style,
       ]}
     >
@@ -57,8 +70,8 @@ export function Button({
         <ActivityIndicator color={fg} />
       ) : (
         <View style={styles.inner}>
-          {icon ? <Icon name={icon} size={size === 'small' ? 14 : 17} color={fg} weight="semibold" /> : null}
-          <Text variant={size === 'small' ? 'footnote' : 'headline'} weight="600" style={{ color: fg }}>
+          {icon ? <Icon name={icon} size={iconSize} color={fg} weight="semibold" /> : null}
+          <Text variant={label} weight="600" style={{ color: fg }}>
             {title}
           </Text>
         </View>
@@ -70,4 +83,5 @@ export function Button({
 const styles = StyleSheet.create({
   base: { alignItems: 'center', justifyContent: 'center' },
   inner: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  clip: { overflow: 'hidden' },
 });

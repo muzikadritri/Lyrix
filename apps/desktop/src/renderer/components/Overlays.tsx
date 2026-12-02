@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from 'react-dom';
 import { useStore } from '@lyrix/shared/react';
 import { useDismiss } from '../lib/hooks';
+import { avoidVideo } from '../lib/videoRect';
 import { dismissToast, toastStore } from '../lib/toast';
 import { Button } from './Controls';
 import { Check, CircleX, X } from './Icons';
@@ -43,6 +44,8 @@ export function Popover({
       originY = 'bottom';
     }
     if (top < 8) top = 8;
+    // Never open on top of the YouTube player: move beside it instead.
+    ({ left, top } = avoidVideo({ left, top, width, height: h }));
     setPos({ left, top, origin: `${align === 'end' ? 'right' : 'left'} ${originY}` });
   }, [open, anchor, align, side, width]);
 

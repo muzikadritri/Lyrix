@@ -127,6 +127,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row' },
   item: { flex: 1, height: NAV_BAR_HEIGHT, alignItems: 'center', paddingTop: 12, gap: 4 },
   iconWrap: { width: 64, height: 32, alignItems: 'center', justifyContent: 'center' },
-  indicator: { ...StyleSheet.absoluteFillObject, borderRadius: 16 },
+  indicator: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16 },
   iconHit: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 });

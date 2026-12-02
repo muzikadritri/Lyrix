@@ -319,8 +319,13 @@ export class PlayerController {
     if (this.snapshot.preview.trackId) this.patch({ preview: { trackId: null, playing: false, loading: false } });
   }
 
+  /**
+   * Lock-screen / notification media controls. On Android this also runs
+   * playback in a media foreground service, which is what keeps audio going
+   * once the app is in the background.
+   */
   private setLockScreen(player: AudioPlayer, track: Track) {
-    if (Platform.OS !== 'ios') return;
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
     try {
       player.setActiveForLockScreen(true, {
         title: track.title,

@@ -129,6 +129,8 @@ export class Player {
   private fakeVideo = false;
   private pausedWhileHidden = false;
   private followKey: string | null = null;
+  /** Opens the "Use a YouTube link" dialog (set by the UI). */
+  onAskLink: ((track: Track) => void) | null = null;
 
   constructor() {
     this.audio.preload = 'auto';
@@ -468,9 +470,9 @@ export class Player {
   /* ------------------------------ Full songs ----------------------------- */
 
   /** Looks for the full song on YouTube and plays it when found. */
-  private async findFullSong(track: Track) {
+  private async findFullSong(track: Track, explicit = false) {
     const settings = core.settings.getState();
-    if (!settings.fullSongs || track.source === 'local' || track.source === 'external') return;
+    if ((!settings.fullSongs && !explicit) || track.source === 'local' || track.source === 'external') return;
     this.videoAbort?.abort();
     const controller = new AbortController();
     this.videoAbort = controller;
@@ -481,13 +483,16 @@ export class Player {
       if (stale()) return;
       if (!match?.videoId || this.failedVideos.has(match.videoId)) {
         this.patch({ videoStatus: 'none' });
+        if (explicit) {
+          toast('No full song found on YouTube.', { action: { label: 'Paste a link', run: () => this.onAskLink?.(track) } });
+        }
         return;
       }
       this.startVideo(infoFrom(match), { startMs: this.state.mode === 'clock' ? this.clock.position() : 0, autoplay: true });
     } catch (err) {
       if (stale()) return;
       this.patch({ videoStatus: 'none' });
-      this.reportYouTubeError(err, false);
+      this.reportYouTubeError(err, explicit);
     }
   }
 
@@ -616,7 +621,7 @@ export class Player {
     const { track, video, mode } = this.state;
     if (!track || mode === 'youtube') return;
     if (video) this.startVideo(video, { startMs: mode === 'clock' ? this.clock.position() : 0, autoplay: true });
-    else void this.findFullSong(track);
+    else void this.findFullSong(track, true);
   }
 
   /** Searches again and plays a different video than the current one. */

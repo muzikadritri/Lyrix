@@ -292,6 +292,7 @@ export class FakeYouTubePlayer implements VideoPlayer {
   private ticker: ReturnType<typeof setInterval>;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private ended = false;
+  private starting = 0;
   private els: { fill: HTMLElement; time: HTMLElement; toggle: HTMLElement };
 
   constructor(container: HTMLElement, private options: VideoOptions) {
@@ -329,6 +330,8 @@ export class FakeYouTubePlayer implements VideoPlayer {
     root.querySelector('.fake-yt-avatar')!.textContent = channel.charAt(0);
     root.querySelector('.fake-yt-titles b')!.textContent = title;
     root.querySelector('.fake-yt-titles i')!.textContent = channel;
+    // Like the real player: click the video to play or pause.
+    root.addEventListener('click', () => (this.playing || this.starting ? this.pause() : this.play()));
     container.appendChild(root);
     this.root = root;
     this.els = {
@@ -368,14 +371,17 @@ export class FakeYouTubePlayer implements VideoPlayer {
   }
 
   play() {
-    if (this.playing) return;
+    if (this.playing || this.starting) return;
     if (this.ended) {
       this.anchorPos = 0;
       this.ended = false;
     }
     this.anchorAt = performance.now();
     this.options.events.onState('buffering');
+    const token = (this.starting = performance.now());
     this.later(120, () => {
+      if (this.starting !== token) return;
+      this.starting = 0;
       this.anchorAt = performance.now();
       this.playing = true;
       this.options.events.onState('playing');
@@ -384,6 +390,11 @@ export class FakeYouTubePlayer implements VideoPlayer {
   }
 
   pause() {
+    if (this.starting) {
+      this.starting = 0;
+      this.options.events.onState('paused');
+      return;
+    }
     if (!this.playing) return;
     this.anchorPos = this.currentTime();
     this.playing = false;

@@ -1,9 +1,12 @@
 export {
+  ArrowUpRight,
   AudioLines,
   Captions,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleStop,
   CircleX,
   Clock,
   Cloud,
@@ -13,6 +16,8 @@ export {
   Ellipsis,
   EighthNote,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileMusic,
   FolderOpen,
   GripVertical,
@@ -20,19 +25,24 @@ export {
   House,
   Info,
   Keyboard,
+  KeyRound,
   Library,
+  Link,
   ListMusic,
   ListPlus,
   LoaderCircle,
   LogOut,
+  Maximize2,
   MicVocal,
   Minus,
   Monitor,
+  MonitorPlay,
   Moon,
   Pause,
   Pencil,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Settings,
@@ -45,6 +55,16 @@ export {
   WifiOff,
   X,
 } from 'lucide-react';
+
+/** Small "plays on YouTube" mark for badges (attribution, not a control). */
+export function YouTubeMark({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="yt-mark">
+      <rect x="1" y="5" width="22" height="14" rx="4" fill="#FF0033" />
+      <path d="M10 9v6l5-3z" fill="#fff" />
+    </svg>
+  );
+}
 
 /** The Lyrix mark: three lyric lines, the middle one mid-karaoke. */
 export function LogoMark({ size = 20 }: { size?: number }) {

@@ -2,10 +2,11 @@ import { formatTime, isFavorite, type Track } from '@lyrix/shared';
 import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useLibrary } from '../hooks';
+import { material } from '../lib/platform';
 import { useAppTheme } from '../theme';
 import { Artwork } from './Artwork';
 import { Icon } from './Icon';
-import { PressableScale } from './PressableScale';
+import { PressableScale, useRipple } from './PressableScale';
 import { Text } from './Text';
 
 export interface TrackRowProps {
@@ -24,6 +25,9 @@ export const TrackRow = memo(function TrackRow({ track, onPress, onMore, rank, t
   const { colors } = useAppTheme();
   const fav = useLibrary((s) => isFavorite(s, track.id));
   const subtitle = [track.artist, track.album].filter(Boolean).join(' · ');
+  const moreRipple = useRipple({ borderless: true, radius: 20 });
+  // Material lists rely on spacing rather than hairline dividers.
+  const separator = showSeparator && !material;
   return (
     <PressableScale
       onPress={() => onPress(track)}
@@ -33,17 +37,22 @@ export const TrackRow = memo(function TrackRow({ track, onPress, onMore, rank, t
       accessibilityLabel={`${track.title} by ${track.artist}`}
       accessibilityHint="Opens lyrics"
       testID={`track-row-${track.id}`}
-      style={styles.row}
+      style={[styles.row, material && styles.mRow]}
     >
       {rank !== undefined && (
         <Text variant="callout" tone={rank <= 3 ? 'accent' : 'tertiary'} weight="700" style={styles.rank}>
           {rank}
         </Text>
       )}
-      <Artwork track={track} size={52} radius={10} />
-      <View style={[styles.body, showSeparator && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+      <Artwork track={track} size={material ? 56 : 52} radius={material ? 8 : 10} />
+      <View style={[styles.body, material && styles.mBody, separator && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth }]}>
         <View style={styles.text}>
-          <Text variant="headline" weight="600" numberOfLines={1} style={active ? { color: colors.accent } : null}>
+          <Text
+            variant={material ? 'body' : 'headline'}
+            weight={material ? '500' : '600'}
+            numberOfLines={1}
+            style={active ? { color: colors.accent } : null}
+          >
             {track.title}
           </Text>
           <View style={styles.subRow}>
@@ -68,12 +77,13 @@ export const TrackRow = memo(function TrackRow({ track, onPress, onMore, rank, t
             {onMore && (
               <Pressable
                 onPress={() => onMore(track)}
-                hitSlop={12}
+                hitSlop={material ? 4 : 12}
+                android_ripple={moreRipple}
                 accessibilityRole="button"
                 accessibilityLabel={`More actions for ${track.title}`}
-                style={styles.more}
+                style={material ? styles.mMore : styles.more}
               >
-                <Icon name="more" size={18} color={colors.textSecondary} />
+                <Icon name="more" size={material ? 24 : 18} color={colors.textSecondary} />
               </Pressable>
             )}
           </View>
@@ -94,4 +104,7 @@ const styles = StyleSheet.create({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 8 },
   duration: { fontVariant: ['tabular-nums'] },
   more: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  mRow: { paddingLeft: 16, minHeight: 72 },
+  mBody: { marginLeft: 16, paddingRight: 4 },
+  mMore: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
 });

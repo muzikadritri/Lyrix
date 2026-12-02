@@ -1,9 +1,12 @@
 import { createStore } from '@lyrix/shared';
 import { useStore } from '@lyrix/shared/react';
+import { useSegments } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeInUp, FadeOut, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomChromeHeight } from '../hooks';
+import { material } from '../lib/platform';
 import { Glass } from './Glass';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
@@ -18,22 +21,26 @@ interface ToastMessage {
 const toastStore = createStore<ToastMessage | null>(null);
 let nextId = 1;
 
-/** Show a short glass confirmation at the top of the screen. */
+/** Show a short confirmation: a glass pill at the top on iOS, a snackbar on Android. */
 export function showToast(title: string, icon: IconName = 'check') {
   toastStore.setState({ id: nextId++, title, icon });
 }
 
 export function ToastHost() {
   const toast = useStore(toastStore);
-  const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => {
       if (toastStore.getState()?.id === toast.id) toastStore.setState(null);
-    }, 2200);
+    }, material ? 2800 : 2200);
     return () => clearTimeout(t);
   }, [toast]);
+  return material ? <Snackbar toast={toast} /> : <GlassToast toast={toast} />;
+}
+
+function GlassToast({ toast }: { toast: ToastMessage | null }) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
   return (
     <View pointerEvents="none" style={[styles.host, { top: insets.top + 8 }]}>
       {toast && (
@@ -52,8 +59,43 @@ export function ToastHost() {
   );
 }
 
+/**
+ * Material 3 snackbar: inverse surface, bottom of the screen, above the
+ * navigation bar and mini player on the tab screens.
+ */
+function Snackbar({ toast }: { toast: ToastMessage | null }) {
+  const insets = useSafeAreaInsets();
+  const chrome = useBottomChromeHeight();
+  const segments = useSegments();
+  const { colors } = useAppTheme();
+  const onTabs = segments[0] === '(tabs)';
+  const bottom = (onTabs ? chrome : insets.bottom) + 12;
+  return (
+    <View pointerEvents="none" style={[styles.snackHost, { bottom }]}>
+      {toast && (
+        <Animated.View
+          key={toast.id}
+          entering={FadeInDown.duration(220)}
+          exiting={FadeOut.duration(160)}
+          style={[styles.snackbar, { backgroundColor: colors.inverseSurface }]}
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+        >
+          {toast.icon ? <Icon name={toast.icon} size={20} color={colors.inverseAccent} /> : null}
+          <Text variant="subhead" style={[styles.flex, { color: colors.inverseText }]} numberOfLines={2}>
+            {toast.title}
+          </Text>
+        </Animated.View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   host: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 1000 },
   toast: { paddingHorizontal: 16, paddingVertical: 10, maxWidth: 320 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  snackHost: { position: 'absolute', left: 12, right: 12, zIndex: 1000 },
+  snackbar: { minHeight: 48, borderRadius: 4, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12, elevation: 6 },
 });
