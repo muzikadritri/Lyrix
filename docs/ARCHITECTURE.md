@@ -1,6 +1,7 @@
 # Architecture
 
-Lyrix is an npm-workspaces monorepo. The Windows and iPhone apps share their
+Lyrix is a monorepo: npm workspaces for the TypeScript parts and a Cargo
+workspace (`Cargo.toml` at the root) for the Rust parts. The Windows and iPhone apps share their
 **brand, design tokens, domain model, music/lyrics clients, account system and
 sync engine** through `@lyrix/shared`. Each platform builds its own UI on top,
 designed for that platform rather than scaled up or down from the other.
@@ -20,9 +21,10 @@ Lyrix/
 │   ├── src/react.ts        useStore / useSyncStatus hooks (@lyrix/shared/react)
 │   ├── src/fixtures.ts     offline demo data (fictional songs) for tests & screenshots
 │   └── test/               Vitest unit tests
-├── apps/desktop/           Windows app: Electron + React + Vite
+├── apps/desktop/           Windows app: Tauri 2 (Rust) + React + Vite
+│   └── src-tauri/          Rust backend: window, storage, HTTP, tray, audio tags, embedded sync host
 ├── apps/mobile/            iPhone app: Expo (React Native) + expo-router
-├── server/                 account + sync server (Node, node:sqlite, zero deps)
+├── crates/lyrix-sync/      account + sync server (Rust: axum + SQLite), standalone or embedded
 ├── assets/brand/           logo/icon sources (SVG) → scripts/render-brand.mjs
 ├── docs/                   guides (this file, Windows, iOS, sync server)
 └── .github/workflows/      CI, Windows installer build, iOS Xcode/EAS builds
@@ -35,9 +37,9 @@ platform adapters:
 
 | Adapter | Windows | iPhone |
 | --- | --- | --- |
-| `storage` (library, settings) | JSON files in `%APPDATA%\Lyrix` via IPC (atomic writes) | AsyncStorage |
+| `storage` (library, settings) | JSON files in `%APPDATA%\app.lyrix.desktop` via Rust commands (atomic writes) | AsyncStorage |
 | `secureStorage` (session token) | same JSON store | Keychain (`expo-secure-store`) |
-| `http` (music & lyrics APIs) | Electron main-process `net.fetch` over IPC (no CORS, host allowlist) | `fetch` |
+| `http` (music & lyrics APIs) | Rust `reqwest` via a Tauri command (no CORS, host allowlist) | `fetch` |
 | `fetchImpl` (sync server) | renderer `fetch` | `fetch` |
 
 UI code subscribes with `useStore(core.library, selector)` and calls actions
@@ -87,10 +89,12 @@ Synced lyrics need a clock. Lyrix has three:
 
 Platform adaptations:
 
-- **Windows:** frameless window with a custom title bar and window controls,
-  Mica/Acrylic backdrop on Windows 11, sidebar and player-bar layout, keyboard
-  shortcuts, taskbar thumbnail buttons and progress, media keys and the system
-  media flyout (Media Session), tray, single instance, persisted window bounds.
+- **Windows:** a Tauri 2 app with a Rust backend and the system WebView2. Small
+  installer, low memory use, fast start. Frameless window with a custom title bar
+  and window controls, Mica/Acrylic backdrop on Windows 11, sidebar and player-bar
+  layout, keyboard shortcuts, taskbar progress, media keys and the system media
+  flyout (Media Session), tray, single instance, persisted window bounds, and a
+  built-in sync host.
 - **iPhone:** Liquid Glass tab bar and controls (`expo-glass-effect` on iOS 26, with
   a blur fallback), native large-title stacks, the native search bar, SF Symbols,
   a sheet-presented lyrics screen with swipe-to-dismiss, haptics, safe areas,
@@ -100,16 +104,18 @@ Platform adaptations:
 
 See [SYNC-SERVER.md](SYNC-SERVER.md#sync-protocol). In short: offline-first,
 per-entity last-write-wins with tombstones, cursor-based delta pulls and a guest
-library that merges on sign-in. The end-to-end test in
-`server/test/server.test.ts` runs a "desktop" core and a "phone" core against a
-real server.
+library that merges on sign-in. The server is Rust (`crates/lyrix-sync`). The Windows
+app embeds it ("Host sync on this PC"), so syncing needs no paid hosting. The
+end-to-end test in `crates/lyrix-sync/e2e/server.test.ts` runs a "desktop" core and
+a "phone" core against the real binary.
 
 ## Testing
 
 ```bash
-npm test                             # shared + server (Vitest)
-npm run typecheck                    # every workspace
-npm run build -w @lyrix/desktop      # Windows bundle
+npm test                             # shared (Vitest) + sync server (cargo test + e2e)
+npm run typecheck                    # every TypeScript workspace
+cargo clippy --workspace             # Rust: desktop backend + sync server
+npm run build:renderer -w @lyrix/desktop                    # Windows UI bundle
 (cd apps/mobile && EXPO_OFFLINE=1 npx expo export -p ios)   # iOS Hermes bundle
 ```
 

@@ -11,12 +11,37 @@ committed, and EAS Build or Xcode turns it into an `.ipa`.
 | Run it on your iPhone during development | `npx expo run:ios --device` or an EAS *development* build | A Mac, or an Apple ID plus EAS |
 | A signed `.ipa` for your own registered devices | `eas build -p ios --profile preview` | Apple Developer Program ($99/yr) |
 | A signed `.ipa` for TestFlight / App Store | `eas build -p ios --profile production` then `eas submit` | Apple Developer Program |
-| An unsigned `.ipa` (to re-sign / sideload) | GitHub Actions → **iOS build** → artifact `Lyrix-unsigned-ipa` | Nothing (built on GitHub's macOS runner) |
+| **Free:** install on your own iPhone | GitHub Actions `.ipa` + Sideloadly / AltStore (section 0) | A free Apple ID |
 
-> An iPhone only installs apps signed by Apple's chain, so no service can hand you
-> an installable `.ipa` without an Apple account. The unsigned `.ipa` from CI shows
-> that the native project compiles. Tools such as AltStore or Sideloadly can re-sign
-> it with a free Apple ID (7-day validity).
+> An iPhone only installs apps signed by Apple's chain, so the CI `.ipa` is unsigned
+> and the sideloading tool signs it with your free Apple ID (see section 0).
+
+## 0. The 100% free way to get Lyrix on your iPhone
+
+Nothing here costs money. You need a free Apple ID, plus a Windows PC or a Mac.
+
+1. **Get the `.ipa` (built for free by GitHub Actions):** on GitHub open
+   **Actions → iOS build →** the latest green run **→ Artifacts → `Lyrix-unsigned-ipa`**,
+   download it and unzip to get `Lyrix-unsigned.ipa`. You can also run the workflow
+   yourself with **Run workflow**. Actions minutes are free for public repositories.
+2. **Install it with a free sideloading tool** that signs the app with your free Apple ID:
+   - [**Sideloadly**](https://sideloadly.io) (Windows/macOS): connect the iPhone by USB,
+     drag the `.ipa` in, enter your Apple ID and click Start.
+   - or [**AltStore**](https://altstore.io) (Windows/macOS): install AltServer on the PC
+     and AltStore on the phone, then open the `.ipa` from AltStore → My Apps → +.
+3. On the iPhone: **Settings → General → VPN & Device Management →** trust your Apple ID.
+   On iOS 16 and later, also turn on **Settings → Privacy & Security → Developer Mode**.
+
+Apps signed with a free Apple ID run for **7 days**. Re-sign them in Sideloadly,
+or let AltStore refresh them automatically over Wi-Fi.
+**Have a Mac?** `npx expo run:ios --device` with a free Apple ID in Xcode does the same
+without the extra tools.
+
+> The only paid part of the Apple ecosystem is the **Apple Developer Program
+> ($99/year)**. You need it only to publish on the **App Store / TestFlight** or to
+> make builds that last longer than 7 days. Using Lyrix yourself never requires it.
+> The music search, charts and lyrics APIs are free and need no keys, and sync runs
+> free on your own PC ([SYNC-SERVER.md](SYNC-SERVER.md)).
 
 ## 1. Prerequisites
 
@@ -48,7 +73,7 @@ open ios/Lyrix.xcworkspace       # Xcode → Signing & Capabilities → choose y
 
 `ios/` is git-ignored. Change native settings in `app.json` and re-run prebuild.
 
-## 4. Signed builds with EAS (recommended)
+## 4. Signed builds with EAS (App Store route)
 
 One-time setup:
 
