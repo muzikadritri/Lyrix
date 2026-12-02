@@ -69,10 +69,24 @@ try {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
 
+  // CI artifacts can't always be downloaded, but job logs can be read: each
+  // screenshot is also printed as a small JPEG in base64 inside a log group.
+  const logShot = async (name) => {
+    try {
+      const b64 = (await page.screenshot({ type: 'jpeg', quality: 55 })).toString('base64');
+      const lines = [`::group::screenshot-base64 ${name}.jpg`];
+      for (let i = 0; i < b64.length; i += 2000) lines.push(b64.slice(i, i + 2000));
+      lines.push('::endgroup::');
+      console.log(lines.join('\n'));
+    } catch (err) {
+      console.error(`could not log ${name}.jpg:`, err?.message ?? err);
+    }
+  };
   const shot = async (name) => {
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(outDir, `${name}.png`) });
     console.log('screenshot', name);
+    await logShot(name);
   };
   const step = async (name, fn) => {
     try {
@@ -80,7 +94,9 @@ try {
       console.log('ok  ', name);
     } catch (err) {
       console.error('FAIL', name, err?.message ?? err);
-      await page.screenshot({ path: join(outDir, `FAILED-${name.replace(/\W+/g, '-')}.png`) }).catch(() => {});
+      const failed = `FAILED-${name.replace(/\W+/g, '-')}`;
+      await page.screenshot({ path: join(outDir, `${failed}.png`) }).catch(() => {});
+      await logShot(failed);
       throw err;
     }
   };

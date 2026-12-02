@@ -145,6 +145,32 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: bash scripts/android-smoke-test.sh release/Lyrix.apk release/screenshots
 
+      - name: Print screenshots into the log (base64 JPEG)
+        if: always()
+        run: |
+          # For reading the screenshots without downloading the artifact.
+          shopt -s nullglob
+          shots=(release/screenshots/*.png)
+          [ ${#shots[@]} -gt 0 ] || { echo "No screenshots."; exit 0; }
+          if command -v magick > /dev/null; then IM=magick; elif command -v convert > /dev/null; then IM=convert; else IM=; fi
+          if [ -z "$IM" ] && ! python3 -c 'import PIL' 2> /dev/null; then
+            python3 -m pip install --quiet --user pillow || true
+          fi
+          echo "Converting with ${IM:-python3 + Pillow}"
+          mkdir -p "$RUNNER_TEMP/shots"
+          for png in "${shots[@]}"; do
+            name=$(basename "$png" .png)
+            jpg="$RUNNER_TEMP/shots/$name.jpg"
+            if [ -n "$IM" ]; then
+              "$IM" "$png" -resize 900x900 -quality 60 "$jpg"
+            else
+              python3 -c 'import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((900, 900)); im.save(sys.argv[2], "JPEG", quality=60)' "$png" "$jpg"
+            fi
+            echo "::group::screenshot-base64 $name.jpg"
+            base64 -w 2000 "$jpg"
+            echo "::endgroup::"
+          done
+
       - name: Upload Lyrix.apk
         uses: actions/upload-artifact@v4
         with:
