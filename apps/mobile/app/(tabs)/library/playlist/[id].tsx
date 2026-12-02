@@ -8,18 +8,21 @@ import { Button } from '../../../../src/components/Button';
 import { EmptyState } from '../../../../src/components/EmptyState';
 import { Icon } from '../../../../src/components/Icon';
 import { PlaylistArt } from '../../../../src/components/PlaylistArt';
+import { useRipple } from '../../../../src/components/PressableScale';
 import { SwipeToRemove } from '../../../../src/components/SwipeToRemove';
 import { Text } from '../../../../src/components/Text';
 import { showToast } from '../../../../src/components/Toast';
 import { TrackRow } from '../../../../src/components/TrackRow';
 import { core } from '../../../../src/core';
-import { useContentBottomInset, useLibrary, usePlayer } from '../../../../src/hooks';
+import { useBackHandler, useContentBottomInset, useLibrary, usePlayer } from '../../../../src/hooks';
 import { openTrack, trackActions } from '../../../../src/lib/actions';
 import { haptics } from '../../../../src/lib/haptics';
+import { material } from '../../../../src/lib/platform';
 import { useAppTheme } from '../../../../src/theme';
 
 function ReorderControls({ index, count, onMove, onRemove }: { index: number; count: number; onMove: (to: number) => void; onRemove: () => void }) {
   const { colors } = useAppTheme();
+  const ripple = useRipple({ borderless: true, radius: 18 });
   const btn = (icon: 'up' | 'down' | 'trash', label: string, onPress: () => void, disabled = false, color = colors.text) => (
     <Pressable
       onPress={() => {
@@ -28,11 +31,12 @@ function ReorderControls({ index, count, onMove, onRemove }: { index: number; co
       }}
       disabled={disabled}
       hitSlop={4}
+      android_ripple={ripple}
       style={[styles.reorderBtn, { backgroundColor: colors.surfaceStrong, opacity: disabled ? 0.3 : 1 }]}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Icon name={icon} size={14} color={color} weight="semibold" />
+      <Icon name={icon} size={material ? 18 : 14} color={color} weight="semibold" />
     </Pressable>
   );
   return (
@@ -51,6 +55,12 @@ export default function PlaylistScreen() {
   const bottomInset = useContentBottomInset();
   const { colors } = useAppTheme();
   const [editing, setEditing] = useState(false);
+  const actionRipple = useRipple({ borderless: true, radius: 20 });
+  // Android back leaves edit mode before it leaves the playlist.
+  useBackHandler(editing, () => {
+    setEditing(false);
+    return true;
+  });
 
   if (!playlist) {
     return (
@@ -116,20 +126,39 @@ export default function PlaylistScreen() {
         options={{
           title: playlist.name,
           headerLargeTitle: false,
-          headerRight: () => (
-            <View style={styles.headerButtons}>
-              {playlist.tracks.length > 1 && (
-                <Pressable onPress={() => setEditing((e) => !e)} hitSlop={8} accessibilityRole="button">
-                  <Text variant="body" weight={editing ? '600' : '400'} tone="accent">
-                    {editing ? 'Done' : 'Edit'}
-                  </Text>
+          headerRight: () =>
+            material ? (
+              // Material top app bar actions: icon buttons.
+              <View style={styles.mHeaderButtons}>
+                {playlist.tracks.length > 1 && (
+                  <Pressable
+                    onPress={() => setEditing((e) => !e)}
+                    android_ripple={actionRipple}
+                    style={styles.mAction}
+                    accessibilityRole="button"
+                    accessibilityLabel={editing ? 'Done editing' : 'Edit playlist'}
+                  >
+                    <Icon name={editing ? 'check' : 'pencil'} size={24} color={editing ? colors.accent : colors.text} />
+                  </Pressable>
+                )}
+                <Pressable onPress={menu} android_ripple={actionRipple} style={styles.mAction} accessibilityRole="button" accessibilityLabel="Playlist actions">
+                  <Icon name="more" size={24} color={colors.text} />
                 </Pressable>
-              )}
-              <Pressable onPress={menu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Playlist actions">
-                <Icon name="more" size={22} color={colors.accent} />
-              </Pressable>
-            </View>
-          ),
+              </View>
+            ) : (
+              <View style={styles.headerButtons}>
+                {playlist.tracks.length > 1 && (
+                  <Pressable onPress={() => setEditing((e) => !e)} hitSlop={8} accessibilityRole="button">
+                    <Text variant="body" weight={editing ? '600' : '400'} tone="accent">
+                      {editing ? 'Done' : 'Edit'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable onPress={menu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Playlist actions">
+                  <Icon name="more" size={22} color={colors.accent} />
+                </Pressable>
+              </View>
+            ),
         }}
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: bottomInset }}>
@@ -199,6 +228,8 @@ export default function PlaylistScreen() {
 
 const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  mHeaderButtons: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  mAction: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   hero: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 12, paddingBottom: 18 },
   name: { marginTop: 16 },
   desc: { marginTop: 4, maxWidth: 320 },

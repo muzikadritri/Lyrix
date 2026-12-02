@@ -134,11 +134,15 @@ export class Player {
 
   constructor() {
     this.audio.preload = 'auto';
-    this.audio.addEventListener('play', () => this.patch({ playing: true }));
-    this.audio.addEventListener('pause', () => this.patch({ playing: false }));
-    this.audio.addEventListener('waiting', () => this.patch({ buffering: true }));
-    this.audio.addEventListener('playing', () => this.patch({ buffering: false }));
-    this.audio.addEventListener('canplay', () => this.patch({ buffering: false }));
+    // The <audio> element only speaks for preview and local playback (its
+    // events can arrive late, after switching to YouTube or another app).
+    const audioMode = () => this.state.mode === 'preview' || this.state.mode === 'local';
+    const fromAudio = (p: Partial<PlayerState>) => audioMode() && this.patch(p);
+    this.audio.addEventListener('play', () => fromAudio({ playing: true }));
+    this.audio.addEventListener('pause', () => fromAudio({ playing: false }));
+    this.audio.addEventListener('waiting', () => fromAudio({ buffering: true }));
+    this.audio.addEventListener('playing', () => fromAudio({ buffering: false }));
+    this.audio.addEventListener('canplay', () => fromAudio({ buffering: false }));
     this.audio.addEventListener('loadedmetadata', () => {
       if (this.state.mode === 'local' && Number.isFinite(this.audio.duration)) {
         this.patch({ durationMs: Math.round(this.audio.duration * 1000) });
@@ -150,7 +154,7 @@ export class Player {
     });
     this.audio.addEventListener('error', () => {
       if (this.state.mode === 'preview') this.stopPreview();
-      this.patch({ playing: false, buffering: false });
+      fromAudio({ playing: false, buffering: false });
     });
     this.clock.subscribe((s) => {
       if (this.state.mode === 'clock') this.patch({ playing: s.playing });
@@ -307,7 +311,10 @@ export class Player {
       const lyrics = await core.music.lyrics(track, { signal: controller.signal, force });
       if (controller.signal.aborted || this.state.track?.id !== track.id) return;
       const best = !lyrics.synced && !lyrics.plain && fallback ? fallback : lyrics;
-      const durationMs = this.state.mode === 'local' ? this.state.durationMs : estimateDuration(track, best);
+      const { mode, external } = this.state;
+      // The real player knows the length; otherwise estimate from the lyrics.
+      const durationMs =
+        mode === 'local' || mode === 'youtube' ? this.state.durationMs : mode === 'follow' && external?.durationMs ? external.durationMs : estimateDuration(track, best);
       if (this.state.mode === 'clock' && durationMs !== this.clock.durationMs) this.clock.setDuration(durationMs);
       this.patch({ lyrics: best, lyricsStatus: 'ready', lyricsError: null, durationMs });
     } catch (err) {

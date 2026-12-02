@@ -1,8 +1,9 @@
-import { favoritesList, greeting, type Track } from '@lyrix/shared';
+import { favoritesList, greeting, nowPlayingKey, type Track } from '@lyrix/shared';
 import { useStore } from '@lyrix/shared/react';
 import { Artwork } from '../components/Artwork';
 import { Button } from '../components/Controls';
 import { FolderOpen, MicVocal, Play, Search } from '../components/Icons';
+import { NowPlayingCard, useNowPlaying } from '../components/NowPlaying';
 import { ErrorState, SectionHeader, SkeletonCards } from '../components/States';
 import { Shelf, TrackCard } from '../components/Tracks';
 import { openAudioFile } from '../lib/actions';
@@ -70,6 +71,10 @@ export function HomeView() {
   const session = useStore(core.session);
   const chart = useAsync((signal) => core.music.topSongs({ limit: 24, signal }), [country]);
   const name = session?.user.displayName.split(' ')[0];
+  const np = useNowPlaying();
+  const last = recents[0]?.track;
+  // Don't show the same song twice (now playing in Spotify + "pick up where you left off").
+  const sameAsNowPlaying = Boolean(np && last && nowPlayingKey(np) === nowPlayingKey(last));
 
   return (
     <div className="page home" data-testid="view-home">
@@ -83,7 +88,8 @@ export function HomeView() {
         </div>
       </header>
 
-      {recents[0] ? <ContinueCard track={recents[0].track} /> : <WelcomeCard />}
+      <NowPlayingCard />
+      {last ? !sameAsNowPlaying && <ContinueCard track={last} /> : !np && <WelcomeCard />}
 
       <section className="section">
         <SectionHeader

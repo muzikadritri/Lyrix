@@ -1,7 +1,7 @@
 import { ApiError, formatRelative, initials, isValidEmail, passwordProblem } from '@lyrix/shared';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { confirmAction, promptText } from '../src/components/ActionSheet';
@@ -13,10 +13,61 @@ import { Text } from '../src/components/Text';
 import { showToast } from '../src/components/Toast';
 import { core } from '../src/core';
 import { useSession, useSettings, useSyncStatus } from '../src/hooks';
+import { useRipple } from '../src/components/PressableScale';
 import { haptics } from '../src/lib/haptics';
+import { deviceNoun, material } from '../src/lib/platform';
 import { palette, textStyle, useAppTheme } from '../src/theme';
 
-function Field({ label, last, ...input }: TextInputProps & { label: string; last?: boolean }) {
+/** Android text-cursor, handle and selection colours in Ember (ignored elsewhere). */
+function useInputColors(): Partial<TextInputProps> {
+  const { colors } = useAppTheme();
+  if (!material) return {};
+  return { cursorColor: colors.accent, selectionHandleColor: colors.accent, selectionColor: colors.accentContainer };
+}
+
+function Field(props: TextInputProps & { label: string; last?: boolean }) {
+  return material ? <OutlinedField {...props} /> : <InsetField {...props} />;
+}
+
+/** Material outlined text field with its label resting on the outline. */
+function OutlinedField({ label, last: _last, onFocus, onBlur, ...input }: TextInputProps & { label: string; last?: boolean }) {
+  const { colors } = useAppTheme();
+  const inputColors = useInputColors();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View
+      style={[
+        styles.outlined,
+        // The focused outline is 2dp; padding shrinks by 1 so the text doesn't shift.
+        { borderColor: focused ? colors.accent : colors.outline, borderWidth: focused ? 2 : 1, paddingHorizontal: focused ? 15 : 16 },
+      ]}
+    >
+      <Text
+        variant="caption"
+        style={[styles.outlinedLabel, { backgroundColor: colors.groupedBackground, color: focused ? colors.accent : colors.textSecondary }]}
+      >
+        {label}
+      </Text>
+      <TextInput
+        placeholderTextColor={colors.textTertiary}
+        style={[textStyle('body'), styles.outlinedInput, { color: colors.text }]}
+        autoCorrect={false}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        {...inputColors}
+        {...input}
+      />
+    </View>
+  );
+}
+
+function InsetField({ label, last, ...input }: TextInputProps & { label: string; last?: boolean }) {
   const { colors } = useAppTheme();
   return (
     <View style={[styles.field, !last && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth }]}>
@@ -35,7 +86,24 @@ function Field({ label, last, ...input }: TextInputProps & { label: string; last
 
 function Card({ children }: { children: ReactNode }) {
   const { colors } = useAppTheme();
+  if (material) return <View style={styles.mCard}>{children}</View>;
   return <View style={[styles.card, { backgroundColor: colors.cell }]}>{children}</View>;
+}
+
+/** Form group label: small caps on iOS, an Ember title on Material. */
+function GroupLabel({ children }: { children: string }) {
+  if (material) {
+    return (
+      <Text variant="subhead" weight="600" tone="accent" style={styles.mGroupLabel} accessibilityRole="header">
+        {children}
+      </Text>
+    );
+  }
+  return (
+    <Text variant="footnote" tone="secondary" style={styles.groupLabel}>
+      {children.toUpperCase()}
+    </Text>
+  );
 }
 
 function friendlyError(err: unknown): string {
@@ -110,7 +178,7 @@ function SignedOut() {
           {mode === 'signin' ? 'Welcome back' : 'Create your account'}
         </Text>
         <Text variant="subhead" tone="secondary" align="center" style={styles.heroText}>
-          Favorites and playlists stay in step between your iPhone and Lyrix for Windows.
+          Favorites and playlists stay in step between your {deviceNoun} and Lyrix for Windows.
         </Text>
       </View>
 
@@ -127,9 +195,7 @@ function SignedOut() {
         style={styles.segment}
       />
 
-      <Text variant="footnote" tone="secondary" style={styles.groupLabel}>
-        SYNC SERVER
-      </Text>
+      <GroupLabel>Sync server</GroupLabel>
       <Card>
         <Field
           label="Address"
@@ -148,7 +214,7 @@ function SignedOut() {
       </Card>
       <View style={styles.helpRow}>
         <Text variant="footnote" tone="secondary" style={styles.flex}>
-          Turn on “Host sync on this PC” in Lyrix for Windows and enter the address shown there. Your iPhone and PC need to be on the same Wi-Fi.
+          Turn on “Host sync on this PC” in Lyrix for Windows and enter the address shown there. Your {deviceNoun} and PC need to be on the same Wi-Fi.
         </Text>
       </View>
       <View style={styles.testRow}>
@@ -163,9 +229,7 @@ function SignedOut() {
         ) : null}
       </View>
 
-      <Text variant="footnote" tone="secondary" style={styles.groupLabel}>
-        ACCOUNT
-      </Text>
+      <GroupLabel>Account</GroupLabel>
       <Card>
         {mode === 'signup' ? (
           <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" textContentType="name" autoCapitalize="words" testID="account-name" />
@@ -285,7 +349,7 @@ function SignedIn() {
         />
       </GroupedSection>
 
-      <GroupedSection footer="Signing out keeps a copy of your library on this iPhone.">
+      <GroupedSection footer={`Signing out keeps a copy of your library on this ${deviceNoun}.`}>
         <Row
           icon="signOut"
           iconColor="#8E8E93"
@@ -293,7 +357,7 @@ function SignedIn() {
           onPress={() =>
             confirmAction({
               title: 'Sign out of Lyrix?',
-              message: 'Your favorites and playlists stay on this iPhone and on your server.',
+              message: `Your favorites and playlists stay on this ${deviceNoun} and on your server.`,
               confirmLabel: 'Sign Out',
               onConfirm: () => {
                 void core.signOut({ keepLocal: true });
@@ -337,15 +401,47 @@ function SignedIn() {
   );
 }
 
+/** Material full-screen dialog bar: close button and title. */
+function MaterialTopBar({ title }: { title: string }) {
+  const insets = useSafeAreaInsets();
+  const ripple = useRipple({ borderless: true, radius: 20 });
+  const { colors } = useAppTheme();
+  return (
+    <View style={[styles.mTopBar, { paddingTop: insets.top }]}>
+      <Pressable
+        onPress={() => router.back()}
+        android_ripple={ripple}
+        hitSlop={4}
+        style={styles.mClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close account"
+        testID="account-close"
+      >
+        <Icon name="close" size={24} color={colors.text} />
+      </Pressable>
+      <Text variant="title2" weight="500" numberOfLines={1} style={styles.flex}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
 export default function AccountScreen() {
   const session = useSession();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.flex, { backgroundColor: colors.groupedBackground }]}>
-      <View style={styles.topBar}>
-        <Button title="Done" variant="plain" size="small" onPress={() => router.back()} accessibilityLabel="Close account" />
-      </View>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' || Platform.OS === 'android' ? 'padding' : undefined}
+      style={[styles.flex, { backgroundColor: colors.groupedBackground }]}
+    >
+      {material ? (
+        <MaterialTopBar title="Account" />
+      ) : (
+        <View style={styles.topBar}>
+          <Button title="Done" variant="plain" size="small" onPress={() => router.back()} accessibilityLabel="Close account" />
+        </View>
+      )}
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
@@ -377,4 +473,12 @@ const styles = StyleSheet.create({
   error: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginHorizontal: 32, marginTop: 14 },
   submit: { marginHorizontal: 16, marginTop: 22 },
   fine: { marginHorizontal: 40, marginTop: 14 },
+  // Material
+  mTopBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, minHeight: 64 },
+  mClose: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  mCard: { marginHorizontal: 16, gap: 20, paddingTop: 8 },
+  mGroupLabel: { marginHorizontal: 32, marginTop: 24, marginBottom: 10 },
+  outlined: { minHeight: 56, borderRadius: 4, justifyContent: 'center' },
+  outlinedLabel: { position: 'absolute', top: -9, left: 11, paddingHorizontal: 4 },
+  outlinedInput: { paddingVertical: 14, minWidth: 0 },
 });

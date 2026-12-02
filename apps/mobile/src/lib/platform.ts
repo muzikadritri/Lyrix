@@ -15,3 +15,6 @@ function webPreviewWantsMaterial(): boolean {
  * screenshots). Native-only APIs such as BackHandler still check the OS.
  */
 export const material: boolean = Platform.OS === 'android' || webPreviewWantsMaterial();
+
+/** What UI copy calls this device: "iPhone" on iOS, "phone" on Android. */
+export const deviceNoun: string = material ? 'phone' : 'iPhone';

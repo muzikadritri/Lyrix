@@ -15,7 +15,7 @@ import { Dialog, MenuItem, MenuLabel, MenuSeparator, Popover } from './Overlays'
 /** Opens the track in Spotify / YouTube Music / YouTube / Apple Music. */
 export function openInService(track: Track, service: MusicService = core.settings.getState().openIn) {
   const youtubeId = core.youtubeMatchFor(track.id)?.videoId ?? null;
-  bridge.window.openExternal(serviceUrl(service, track, { youtubeId }));
+  bridge.app.openExternal(serviceUrl(service, track, { youtubeId }));
 }
 
 /** "Open in Spotify" with the other services in a dropdown. */
@@ -241,7 +241,7 @@ export function SourceBadge({ track }: { track: Track }) {
         {isYouTube && video && (
           <>
             <MenuLabel>{video.channel ? `${video.title ?? 'YouTube'} · ${video.channel}` : (video.title ?? 'Playing on YouTube')}</MenuLabel>
-            <MenuItem icon={<ArrowUpRight size={15} />} onSelect={() => (close(), bridge.window.openExternal(youtubeWatchUrl(video.id)))}>
+            <MenuItem icon={<ArrowUpRight size={15} />} onSelect={() => (close(), bridge.app.openExternal(youtubeWatchUrl(video.id)))}>
               Watch on YouTube
             </MenuItem>
             <MenuSeparator />
@@ -253,3 +253,5 @@ export function SourceBadge({ track }: { track: Track }) {
   );
 }
 
+
+player.onAskLink = askForYouTubeLink;

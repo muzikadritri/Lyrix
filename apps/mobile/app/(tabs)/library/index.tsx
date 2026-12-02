@@ -8,7 +8,7 @@ import { EmptyState } from '../../../src/components/EmptyState';
 import { Glass } from '../../../src/components/Glass';
 import { Icon } from '../../../src/components/Icon';
 import { PlaylistArt } from '../../../src/components/PlaylistArt';
-import { PressableScale } from '../../../src/components/PressableScale';
+import { PressableScale, useRipple } from '../../../src/components/PressableScale';
 import { SegmentedControl } from '../../../src/components/SegmentedControl';
 import { SwipeToRemove } from '../../../src/components/SwipeToRemove';
 import { Text } from '../../../src/components/Text';
@@ -17,6 +17,7 @@ import { core } from '../../../src/core';
 import { useContentBottomInset, useLibrary, usePlayer, useSession } from '../../../src/hooks';
 import { createPlaylistWith, openTrack, trackActions } from '../../../src/lib/actions';
 import { haptics } from '../../../src/lib/haptics';
+import { material } from '../../../src/lib/platform';
 import { useAppTheme } from '../../../src/theme';
 
 type Segment = 'favorites' | 'playlists';
@@ -64,6 +65,27 @@ function NewPlaylistCard({ size }: { size: number }) {
 
 function SyncNudge() {
   const { colors } = useAppTheme();
+  const ripple = useRipple();
+  if (material) {
+    // A tonal card; the ripple lives inside it so it is clipped to the corners.
+    return (
+      <Glass radius={24} style={styles.nudgeWrap}>
+        <Pressable onPress={() => router.push('/account')} android_ripple={ripple} accessibilityRole="button" style={styles.nudge}>
+          <View style={[styles.nudgeIcon, styles.mNudgeIcon, { backgroundColor: colors.accentContainer }]}>
+            <Icon name="sync" size={22} color={colors.onAccentContainer} />
+          </View>
+          <View style={styles.flex}>
+            <Text variant="body" weight="500">
+              Keep your library in sync
+            </Text>
+            <Text variant="subhead" tone="secondary">
+              Sign in to share favorites and playlists with Lyrix for Windows.
+            </Text>
+          </View>
+        </Pressable>
+      </Glass>
+    );
+  }
   return (
     <Pressable onPress={() => router.push('/account')} accessibilityRole="button" style={styles.nudgeWrap}>
       <Glass radius={18} style={styles.nudge}>
@@ -94,6 +116,7 @@ export default function LibraryScreen() {
   const bottomInset = useContentBottomInset();
   const { colors } = useAppTheme();
   const cardSize = Math.floor((width - 20 * 2 - 16) / 2);
+  const actionRipple = useRipple({ borderless: true, radius: 20 });
 
   return (
     <>
@@ -107,10 +130,12 @@ export default function LibraryScreen() {
                 createPlaylistWith();
               }}
               hitSlop={10}
+              android_ripple={actionRipple}
+              style={material ? styles.mAction : undefined}
               accessibilityRole="button"
               accessibilityLabel="New playlist"
             >
-              <Icon name="plus" size={22} color={colors.accent} weight="semibold" />
+              <Icon name="plus" size={material ? 24 : 22} color={material ? colors.text : colors.accent} weight="semibold" />
             </Pressable>
           ),
         }}
@@ -175,4 +200,6 @@ const styles = StyleSheet.create({
   nudgeWrap: { marginHorizontal: 16, marginTop: 6, marginBottom: 10 },
   nudge: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   nudgeIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  mNudgeIcon: { width: 40, height: 40, borderRadius: 20 },
+  mAction: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Smoke test for the Android app on a running emulator (or a USB device).
+# Installs the APK, launches it, opens the main screens through deep links and
+# by tapping, saves a screenshot of each, and fails if Lyrix crashes or dies.
+#
+#   scripts/android-smoke-test.sh <Lyrix.apk> <output dir>
+#
+# CI runs it inside reactivecircus/android-emulator-runner (android.yml). The
+# output dir gets the screenshots plus logcat.txt (the app's log) and
+# crash.txt (Android's crash buffer) for debugging.
+set -uo pipefail
+
+APK=${1:?usage: android-smoke-test.sh <apk> <output dir>}
+OUT=${2:?usage: android-smoke-test.sh <apk> <output dir>}
+PKG=app.lyrix.mobile
+mkdir -p "$OUT"
+LOG="$OUT/logcat.txt"
+
+step() { echo "::group::$*"; }
+endstep() { echo "::endgroup::"; }
+
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+
+step "Prepare the device"
+adb shell input keyevent KEYCODE_WAKEUP || true
+adb shell wm dismiss-keyguard || true
+adb shell svc power stayon true || true
+adb shell settings put system screen_off_timeout 1800000 || true
+# Dark mode first, like the iOS CI screenshots; light mode at the end.
+adb shell cmd uimode night yes || true
+adb shell wm size
+adb shell wm density
+adb shell getprop ro.build.version.release
+endstep
+
+step "Install $APK"
+adb install -r "$APK" || { echo "::error::adb install failed"; exit 1; }
+adb shell dumpsys package "$PKG" | grep -E 'versionCode|versionName|targetSdk|permission' | sed 's/^ */  /' | head -40
+endstep
+
+adb logcat -c || true
+adb logcat -c -b crash || true
+adb logcat -v time > "$OUT/logcat-all.txt" 2>&1 &
+LOGCAT_PID=$!
+
+finish() {
+  kill "$LOGCAT_PID" 2>/dev/null || true
+  adb logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null || true
+  # Keep the app's own lines (by pid) plus crash reports in logcat.txt.
+  local pid
+  pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+  grep -E "\(\s*${pid:-NOPID}\)|AndroidRuntime|ReactNative|$PKG" "$OUT/logcat-all.txt" > "$LOG" 2>/dev/null || true
+}
+trap finish EXIT
+
+crashed() {
+  # A Java/Kotlin crash ("FATAL EXCEPTION" from AndroidRuntime) or a native one
+  # lands in the crash buffer, naming the process.
+  if adb logcat -d -b crash 2>/dev/null | grep -q "$PKG"; then return 0; fi
+  if grep -E 'E/AndroidRuntime' "$OUT/logcat-all.txt" 2>/dev/null | grep -q "Process: $PKG"; then return 0; fi
+  return 1
+}
+
+check() {
+  if crashed; then
+    echo "::error::Lyrix crashed ($1)"
+    adb logcat -d -b crash | tail -80
+    grep -A40 'FATAL EXCEPTION' "$OUT/logcat-all.txt" | head -80
+    exit 1
+  fi
+  if ! adb shell pidof "$PKG" > /dev/null 2>&1; then
+    echo "::error::Lyrix is not running ($1)"
+    tail -120 "$OUT/logcat-all.txt"
+    exit 1
+  fi
+  echo "ok: $1"
+}
+
+shot() {
+  adb exec-out screencap -p > "$OUT/$1.png"
+  echo "screenshot $1.png ($(wc -c < "$OUT/$1.png") bytes)"
+}
+
+open_url() {
+  adb shell am start -W -a android.intent.action.VIEW -d "$1" "$PKG" > /dev/null
+}
+
+# Bounds centre of the first view whose testID (exposed as resource-id) or
+# accessibility label matches; prints "x y" or nothing.
+find_view() {
+  adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 1
+  adb exec-out cat /sdcard/lyrix-ui.xml 2> /dev/null |
+    grep -oE "<node [^>]*(resource-id|content-desc)=\"$1[^>]*>" | head -1 |
+    grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' |
+    sed -E 's/bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"/\1 \2 \3 \4/' |
+    awk '{ printf "%d %d\n", ($1 + $3) / 2, ($2 + $4) / 2 }'
+}
+
+tap_view() {
+  local xy
+  for _ in 1 2 3; do
+    xy=$(find_view "$1")
+    if [ -n "$xy" ]; then
+      # shellcheck disable=SC2086
+      adb shell input tap $xy
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+step "Launch"
+COMPONENT=$(adb shell cmd package resolve-activity --brief "$PKG" | tr -d '\r' | tail -1)
+echo "Launcher activity: $COMPONENT"
+adb shell am start -W -n "$COMPONENT"
+# Release JS bundle start-up, then the charts load over the network.
+sleep 20
+check "launch"
+shot 01-home
+endstep
+
+step "Search"
+open_url "lyrix://search"
+sleep 4
+check "search deep link"
+shot 02-search
+if tap_view 'search-input'; then
+  sleep 1
+  adb shell input text 'adele'
+  sleep 6
+  adb shell input keyevent KEYCODE_BACK # hide the keyboard
+  sleep 1
+  check "search results"
+  shot 03-search-results
+else
+  echo "::warning::search field not found; skipped typing a query"
+fi
+endstep
+
+step "Lyrics player"
+open_url "lyrix://"
+sleep 4
+if tap_view 'card-' || tap_view 'Number 1\.' || tap_view 'track-row-'; then
+  sleep 10
+  check "open lyrics"
+  shot 04-lyrics
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  check "back from lyrics"
+  shot 05-home-mini-player
+else
+  echo "::warning::no song card found (charts offline?); opening the empty player instead"
+  open_url "lyrix://player"
+  sleep 4
+  check "player deep link"
+  shot 04-player
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+fi
+endstep
+
+step "Library and settings"
+open_url "lyrix://library"
+sleep 3
+check "library"
+shot 06-library
+open_url "lyrix://settings"
+sleep 3
+check "settings"
+shot 07-settings
+endstep
+
+step "Account and light mode"
+open_url "lyrix://account"
+sleep 3
+check "account"
+shot 08-account
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell cmd uimode night no || true
+sleep 3
+check "light mode"
+shot 09-settings-light
+endstep
+
+check "end of smoke test"
+JS_ERRORS=$(grep -c 'E/ReactNativeJS' "$OUT/logcat-all.txt" 2>/dev/null || true)
+echo "JS errors logged: ${JS_ERRORS:-0}"
+grep 'E/ReactNativeJS' "$OUT/logcat-all.txt" | head -20 || true
+echo "Lyrix ran through the smoke test without crashing."

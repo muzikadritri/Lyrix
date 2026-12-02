@@ -27,6 +27,7 @@ export function setVideoRect(rect: Rect | null, layout: 'slot' | 'mini' | null) 
   if (!rect || !layout) {
     root.removeProperty('--video-avoid-left');
     root.removeProperty('--video-avoid-right');
+    root.removeProperty('--video-avoid-bottom');
     return;
   }
   const gap = 16;
@@ -34,9 +35,11 @@ export function setVideoRect(rect: Rect | null, layout: 'slot' | 'mini' | null) 
     // In the lyrics view the video sits in the left column.
     root.setProperty('--video-avoid-left', px(rect.right + gap));
     root.removeProperty('--video-avoid-right');
+    root.removeProperty('--video-avoid-bottom');
   } else {
-    // The mini player floats at the bottom right.
+    // The mini player floats at the bottom right, over the content.
     root.setProperty('--video-avoid-right', px(window.innerWidth - rect.left + gap));
+    root.setProperty('--video-avoid-bottom', px(rect.bottom - rect.top + gap));
     root.removeProperty('--video-avoid-left');
   }
 }

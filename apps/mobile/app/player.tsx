@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,10 +19,15 @@ import { showActionSheet } from '../src/components/ActionSheet';
 import { useLibrary, usePlaybackPosition, usePlayer, useSettings } from '../src/hooks';
 import { addToPlaylist, copyText, shareTrack, toggleFavorite } from '../src/lib/actions';
 import { haptics } from '../src/lib/haptics';
+import { material } from '../src/lib/platform';
 import { player } from '../src/player/controller';
 import { LyricsView } from '../src/player/LyricsView';
 import { Scrubber } from '../src/player/Scrubber';
 import { motion } from '@lyrix/shared';
+
+/** Ripples over the dark, artwork-tinted player (Material only; undefined elsewhere). */
+const LIGHT_RIPPLE = material ? { color: 'rgba(255,255,255,0.24)', foreground: true } : undefined;
+const iconRipple = (radius: number) => (material ? { color: 'rgba(255,255,255,0.24)', borderless: true, radius } : undefined);
 
 function RoundButton({
   icon,
@@ -40,6 +46,24 @@ function RoundButton({
   active?: boolean;
   testID?: string;
 }) {
+  if (material) {
+    // Tonal icon button: the ripple sits inside the round surface so it is clipped to it.
+    return (
+      <Glass radius={size / 2} tone="dark" variant="clear" style={{ width: size + 4, height: size + 4 }}>
+        <Pressable
+          onPress={onPress}
+          hitSlop={6}
+          android_ripple={LIGHT_RIPPLE}
+          style={styles.fillCenter}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          testID={testID}
+        >
+          <Icon name={icon} size={iconSize + 5} color={active ? '#FF7656' : '#FFFFFF'} />
+        </Pressable>
+      </Glass>
+    );
+  }
   return (
     <PressableScale onPress={onPress} scaleTo={0.9} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} testID={testID}>
       <Glass radius={size / 2} tone="dark" variant="clear" interactive style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
@@ -78,6 +102,22 @@ function PlayButton({ playing, onPress }: { playing: boolean; onPress: () => voi
     pulse.value = withSpring(playing ? 1 : 0.94, motion.spring.snappy);
   }, [playing, pulse]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+  if (material) {
+    return (
+      <Animated.View style={[styles.play, styles.playMaterial, style]}>
+        <Pressable
+          onPress={onPress}
+          android_ripple={{ color: 'rgba(14,13,18,0.16)', foreground: true }}
+          style={styles.fillCenter}
+          accessibilityRole="button"
+          accessibilityLabel={playing ? 'Pause' : 'Play'}
+          testID="play-button"
+        >
+          <Icon name={playing ? 'pause' : 'play'} size={34} color="#0E0D12" />
+        </Pressable>
+      </Animated.View>
+    );
+  }
   return (
     <PressableScale onPress={onPress} scaleTo={0.9} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} testID="play-button">
       <Animated.View style={[styles.play, style]}>
@@ -102,6 +142,27 @@ function PreviewPill({ track }: { track: Track }) {
     return () => clearInterval(id);
   }, [playing]);
   if (!track.previewUrl) return <View />;
+  if (material) {
+    return (
+      <Glass radius={16} tone="dark" variant="clear">
+        <Pressable
+          onPress={() => {
+            haptics.tap();
+            void player.togglePreview(track);
+          }}
+          android_ripple={LIGHT_RIPPLE}
+          style={styles.previewPill}
+          accessibilityRole="button"
+          accessibilityLabel={playing ? 'Stop preview' : 'Play a 30 second preview'}
+          testID="preview-button"
+        >
+          <Icon name={playing ? 'pause' : 'speaker'} size={16} color="#FFFFFF" />
+          <Text style={styles.smallLabel}>{loading ? 'Loading…' : playing ? `Preview ${Math.round(progress * 30)}s` : 'Preview'}</Text>
+          {playing ? <View style={[styles.previewBar, { width: `${progress * 100}%` }]} /> : null}
+        </Pressable>
+      </Glass>
+    );
+  }
   return (
     <Pressable
       onPress={() => {
@@ -132,11 +193,12 @@ function OffsetControl() {
           player.nudgeOffset(-250);
         }}
         hitSlop={6}
+        android_ripple={iconRipple(16)}
         style={styles.offsetBtn}
         accessibilityRole="button"
         accessibilityLabel="Show lyrics earlier"
       >
-        <Icon name="minus" size={13} color="#FFFFFF" weight="semibold" />
+        <Icon name="minus" size={material ? 18 : 13} color="#FFFFFF" weight="semibold" />
       </Pressable>
       <Pressable onLongPress={() => player.resetOffset()} accessibilityLabel={`Lyric offset ${label}. Long press to reset.`}>
         <Text style={[styles.smallLabel, styles.offsetLabel]}>Sync {label}</Text>
@@ -147,11 +209,12 @@ function OffsetControl() {
           player.nudgeOffset(250);
         }}
         hitSlop={6}
+        android_ripple={iconRipple(16)}
         style={styles.offsetBtn}
         accessibilityRole="button"
         accessibilityLabel="Show lyrics later"
       >
-        <Icon name="plus" size={13} color="#FFFFFF" weight="semibold" />
+        <Icon name="plus" size={material ? 18 : 13} color="#FFFFFF" weight="semibold" />
       </Pressable>
     </Glass>
   );
@@ -176,6 +239,7 @@ function Transport({ track }: { track: Track }) {
             player.skip(-5000);
           }}
           hitSlop={10}
+          android_ripple={iconRipple(26)}
           accessibilityRole="button"
           accessibilityLabel="Back 5 seconds"
           style={styles.skip}
@@ -195,6 +259,7 @@ function Transport({ track }: { track: Track }) {
             player.skip(5000);
           }}
           hitSlop={10}
+          android_ripple={iconRipple(26)}
           accessibilityRole="button"
           accessibilityLabel="Forward 5 seconds"
           style={styles.skip}
@@ -205,7 +270,7 @@ function Transport({ track }: { track: Track }) {
       <View style={styles.footerRow}>
         {mode === 'local' ? (
           <Glass radius={16} tone="dark" variant="clear" style={styles.previewPill}>
-            <Icon name="importFile" size={13} color="#FFFFFF" />
+            <Icon name="importFile" size={material ? 16 : 13} color="#FFFFFF" />
             <Text style={styles.smallLabel}>From Files</Text>
           </Glass>
         ) : (
@@ -261,6 +326,7 @@ export default function PlayerScreen() {
     return (
       <View style={[styles.root, styles.center]}>
         <StatusBar style="light" />
+        <NavigationBar style="light" />
         <EmptyState
           tone="immersive"
           icon="quote"
@@ -299,10 +365,11 @@ export default function PlayerScreen() {
   return (
     <View style={styles.root} testID="player-screen">
       <StatusBar style="light" />
+      <NavigationBar style="light" />
       <Background track={track} />
 
       <View style={[styles.topBar, { paddingTop: top }]}>
-        <View style={styles.grabber} />
+        {material ? null : <View style={styles.grabber} />}
         <View style={styles.topRow}>
           <RoundButton icon="chevronDown" label="Close lyrics" onPress={() => router.back()} testID="player-close" />
           <View style={styles.flex} />
@@ -394,6 +461,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bgImage: { transform: [{ scale: 1.35 }], opacity: 0.95 },
   topBar: { paddingHorizontal: 18 },
+  fillCenter: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  playMaterial: { overflow: 'hidden', elevation: 6 },
   grabber: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', marginBottom: 10 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 16, marginBottom: 6 },

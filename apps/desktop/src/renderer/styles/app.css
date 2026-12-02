@@ -185,10 +185,12 @@ img {
 .page {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 30px 40px 56px;
+  /* Extra room at the bottom while the mini player floats over the content,
+     so everything can be scrolled out from under it. */
+  padding: 30px 40px calc(56px + var(--video-avoid-bottom, 0px));
 }
 .is-compact .page {
-  padding: 26px 28px 48px;
+  padding: 26px 28px calc(48px + var(--video-avoid-bottom, 0px));
 }
 
 .page-header {
@@ -2412,6 +2414,8 @@ img {
   z-index: 300;
   display: grid;
   place-items: center;
+  padding-left: var(--video-avoid-left, 0px);
+  padding-right: var(--video-avoid-right, 0px);
   background: var(--c-overlay);
 }
 .dialog {
@@ -2462,7 +2466,9 @@ img {
 .toasts {
   position: fixed;
   z-index: 400;
-  left: 50%;
+  /* Centred in the space the YouTube player leaves free (see videoRect.ts). */
+  left: calc((100vw + var(--video-avoid-left, 0px) - var(--video-avoid-right, 0px)) / 2);
+  max-width: calc(100vw - var(--video-avoid-left, 0px) - var(--video-avoid-right, 0px) - 32px);
   bottom: calc(var(--player-h) + 18px);
   transform: translateX(-50%);
   display: grid;
@@ -2598,6 +2604,112 @@ img {
 .setting-note.is-warn {
   color: var(--c-warning);
   background: color-mix(in srgb, var(--c-warning) 10%, transparent);
+}
+.setting-note.is-ok {
+  color: var(--c-success);
+  background: color-mix(in srgb, var(--c-success) 10%, transparent);
+}
+.setting-note svg {
+  display: inline;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+.settings-group h2 .yt-mark {
+  display: inline;
+  vertical-align: -4px;
+  margin-left: 4px;
+}
+
+/* Full songs: API key */
+.key-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.key-field .field-control {
+  width: 300px;
+  padding-right: 4px;
+}
+.key-field input {
+  font-family: var(--font-mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 13px;
+}
+.key-field input[type='password'] {
+  letter-spacing: 1.5px;
+}
+.key-eye {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--c-text-secondary);
+}
+.key-eye:hover {
+  background: var(--c-surface);
+  color: var(--c-text);
+}
+.key-field .btn {
+  min-width: 64px;
+  justify-content: center;
+}
+.key-steps {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--c-border);
+  font-size: 13.5px;
+}
+.key-steps-title {
+  font-weight: 600;
+}
+.key-steps ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.key-steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.key-step-n {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-accent);
+  background: var(--c-accent-muted);
+}
+.key-step-text {
+  color: var(--c-text-secondary);
+}
+.key-step-text strong {
+  color: var(--c-text);
+  font-weight: 600;
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-accent);
+  white-space: nowrap;
+}
+.link-btn:hover {
+  background: var(--c-accent-muted);
 }
 .host-panel {
   display: grid;
@@ -2854,4 +2966,385 @@ button.stat:hover {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* ============================ Full songs ============================== */
+
+/* The YouTube player host: one fixed element for the whole app (an iframe
+   reloads when moved), laid over the lyrics view's slot or floating as the
+   mini player. It is the top layer: nothing may cover the video, and it is
+   never smaller than 200×200 CSS px while visible. */
+.video-host {
+  position: fixed;
+  z-index: 600;
+  display: none;
+  overflow: hidden;
+  background: #000;
+}
+.video-host[data-layout='slot'] {
+  display: block;
+  border-radius: 14px;
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.video-host[data-layout='mini'] {
+  display: flex;
+  flex-direction: column;
+  right: 16px;
+  bottom: calc(var(--player-h) + 12px);
+  width: 356px;
+  border-radius: 12px;
+  background: var(--c-background-elevated);
+  border: 1px solid var(--c-border-strong);
+  box-shadow: var(--shadow-pop);
+}
+.video-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+.video-host[data-layout='mini'] .video-frame {
+  flex: none;
+  height: 200px;
+}
+.yt-iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.mini-bar {
+  display: none;
+}
+.video-host[data-layout='mini'] .mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 6px 0 12px;
+}
+.mini-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.mini-text span:first-child {
+  font-weight: 600;
+}
+.mini-text span:last-child {
+  color: var(--c-text-secondary);
+}
+.yt-mark {
+  flex: none;
+}
+
+/* Lyrics view: slot the video is laid over, replacing the artwork. */
+.lv-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  max-height: 46vh;
+  flex: none;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.lv-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+button.source-badge:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.source-badge.is-follow {
+  padding: 0 12px 0 10px;
+  color: #fff;
+  background: rgba(30, 215, 96, 0.16);
+  border-color: rgba(30, 215, 96, 0.35);
+}
+.source-badge.is-busy {
+  padding: 0 12px 0 10px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.split-btn {
+  display: inline-flex;
+  align-items: stretch;
+  height: 30px;
+  border-radius: 99px;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+}
+.split-btn.on-media {
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.split-main,
+.split-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.split-main {
+  padding: 0 8px 0 10px;
+}
+.split-more {
+  padding: 0 8px 0 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+.split-main:hover,
+.split-more:hover,
+.split-more[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.12);
+}
+.service-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+}
+.lyrics-view[data-source='external'] .lyric {
+  cursor: default;
+}
+.lyrics-view[data-source='external'] .scrubber.is-disabled,
+.player-bar[data-source='external'] .scrubber.is-disabled {
+  opacity: 1;
+}
+@media (max-height: 780px) {
+  .lyrics-view.has-video .lv-artist {
+    font-size: 15px;
+  }
+  .lv-video {
+    max-height: 34vh;
+  }
+}
+
+/* Mode chips */
+.mode-chip.mode-youtube {
+  color: var(--c-text);
+}
+.mode-chip.mode-follow {
+  color: #1ed760;
+  background: rgba(30, 215, 96, 0.12);
+}
+:root[data-theme='light'] .mode-chip.mode-follow {
+  color: #12813c;
+}
+
+/* ============================ Now playing ============================= */
+
+.np-card {
+  margin-bottom: 14px;
+}
+.np-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.np-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--c-text-tertiary);
+}
+.np-dot.is-live {
+  background: #1ed760;
+  box-shadow: 0 0 0 3px rgba(30, 215, 96, 0.2);
+  animation: np-pulse 1.8s ease-in-out infinite;
+}
+@keyframes np-pulse {
+  50% {
+    box-shadow: 0 0 0 5px rgba(30, 215, 96, 0.06);
+  }
+}
+.np-progress {
+  position: relative;
+  height: 4px;
+  margin-top: 8px;
+  max-width: 420px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--c-text) 14%, transparent);
+}
+.np-progress-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--c-text);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.pb-center .np-progress {
+  width: 100%;
+  max-width: none;
+  margin-top: 6px;
+}
+.np-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  max-width: 240px;
+  margin-right: 6px;
+  padding: 0 12px 0 10px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  white-space: nowrap;
+}
+.np-chip:hover {
+  border-color: var(--c-border-strong);
+  background: var(--card-hover);
+}
+.np-chip.is-primary {
+  color: var(--c-background);
+  background: var(--c-text);
+  border-color: transparent;
+}
+.np-chip.is-primary:hover {
+  background: color-mix(in srgb, var(--c-text) 86%, transparent);
+}
+.player-bar.is-now-playing .pb-now {
+  margin-right: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-dot.is-live {
+    animation: none;
+  }
+}
+
+/* Fixtures-mode stand-in for the YouTube player (demo data only). */
+.fake-yt {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #000;
+  font-family: Roboto, 'Segoe UI', Arial, sans-serif;
+  cursor: pointer;
+  user-select: none;
+}
+.fake-yt-video {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #000;
+}
+.fake-yt-art {
+  height: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.fake-yt-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent 28%, transparent 66%, rgba(0, 0, 0, 0.6));
+}
+.fake-yt-top {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fake-yt-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #3f51b5;
+}
+.fake-yt-titles {
+  display: grid;
+  min-width: 0;
+}
+.fake-yt-titles b,
+.fake-yt-titles i {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fake-yt-titles b {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.fake-yt-titles i {
+  font-size: 11.5px;
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.75);
+}
+.fake-yt-bottom {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 4px;
+}
+.fake-yt-progress {
+  position: relative;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.3);
+}
+.fake-yt-fill {
+  position: absolute;
+  inset: 0;
+  background: #f03;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.fake-yt-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  font-size: 12.5px;
+}
+.fake-yt-toggle {
+  display: grid;
+  place-items: center;
+}
+.fake-yt-time {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.9);
+}
+.fake-yt-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  letter-spacing: -0.3px;
 }

@@ -7,6 +7,7 @@ import { ArtworkCard } from '../../../src/components/ArtworkCard';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Icon } from '../../../src/components/Icon';
+import { useRipple } from '../../../src/components/PressableScale';
 import { SectionHeader } from '../../../src/components/SectionHeader';
 import { Skeleton, TrackRowSkeleton } from '../../../src/components/Skeleton';
 import { Text } from '../../../src/components/Text';
@@ -14,6 +15,7 @@ import { TrackRow } from '../../../src/components/TrackRow';
 import { core } from '../../../src/core';
 import { useContentBottomInset, useLibrary, usePlayer, useSession, useSettings } from '../../../src/hooks';
 import { openTrack, trackActions } from '../../../src/lib/actions';
+import { material } from '../../../src/lib/platform';
 import { useAppTheme } from '../../../src/theme';
 
 type ChartState = { status: 'loading' } | { status: 'ready'; tracks: Track[] } | { status: 'error'; message: string };
@@ -21,10 +23,13 @@ type ChartState = { status: 'loading' } | { status: 'ready'; tracks: Track[] } |
 function AccountButton() {
   const session = useSession();
   const { colors } = useAppTheme();
+  const ripple = useRipple({ borderless: true, radius: 22 });
   return (
     <Pressable
       onPress={() => router.push('/account')}
       hitSlop={10}
+      android_ripple={ripple}
+      style={material ? styles.mAccount : undefined}
       accessibilityRole="button"
       accessibilityLabel={session ? `Account: ${session.user.displayName}` : 'Sign in'}
       testID="account-button"
@@ -36,7 +41,7 @@ function AccountButton() {
           </Text>
         </View>
       ) : (
-        <Icon name="person" size={26} color={colors.accent} />
+        <Icon name="person" size={material ? 28 : 26} color={colors.accent} />
       )}
     </Pressable>
   );
@@ -49,6 +54,7 @@ export default function HomeScreen() {
   const favorites = useLibrary(favoritesList);
   const currentId = usePlayer((s) => s.track?.id);
   const bottomInset = useContentBottomInset();
+  const { colors } = useAppTheme();
   const [chart, setChart] = useState<ChartState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -89,7 +95,14 @@ export default function HomeScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: bottomInset }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            // Android's pull-to-refresh disc, in Ember on a raised surface.
+            {...(material ? { colors: [colors.accent], progressBackgroundColor: colors.raised } : null)}
+          />
+        }
         testID="home-scroll"
       >
         {recents.length > 0 && (
@@ -186,4 +199,5 @@ const styles = StyleSheet.create({
   skelSub: { height: 12, width: '45%', marginTop: 6 },
   avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   attribution: { marginTop: 32, marginHorizontal: 32 },
+  mAccount: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
 });

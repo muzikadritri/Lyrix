@@ -3,15 +3,19 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { FileMusic } from './components/Icons';
 import { Toasts } from './components/Overlays';
-import { PlayerBar } from './components/PlayerBar';
+import { YouTubeLinkDialog } from './components/FullSong';
+import { openNowPlaying } from './components/NowPlaying';
+import { PlayerBar, usePlayerBarVisible } from './components/PlayerBar';
 import { Sidebar } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
 import { PlaylistEditorDialog } from './components/TrackActions';
+import { VideoHost } from './components/VideoHost';
 import { openAudioFile, openAudioPath } from './lib/actions';
 import { bridge, type AppInfo } from './lib/bridge';
 import { core } from './lib/core';
 import { useMediaQuery } from './lib/hooks';
 import { focusSearch, nav, navStore, routeKey, type Route } from './lib/nav';
+import { nowPlayingStore } from './lib/nowplaying';
 import { player } from './lib/player';
 import { useThemeSync } from './lib/theme';
 import { AccountView } from './views/AccountView';
@@ -57,7 +61,9 @@ function useShortcuts() {
         focusSearch();
       } else if (ctrl && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        player.setLyricsOpen(!player.state.lyricsOpen);
+        const np = nowPlayingStore.getState();
+        if (!player.state.track && np && core.settings.getState().followNowPlaying) openNowPlaying(np);
+        else player.setLyricsOpen(!player.state.lyricsOpen);
       } else if (ctrl && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         void openAudioFile();
@@ -110,7 +116,7 @@ export function App({ info }: { info: AppInfo }) {
   const { stack, index, direction } = useStore(navStore);
   const route = stack[index]!;
   const lyricsOpen = useStore(player.store, (s) => s.lyricsOpen && s.track !== null);
-  const hasTrack = useStore(player.store, (s) => s.track !== null);
+  const hasTrack = usePlayerBarVisible();
   const [dropping, setDropping] = useState(false);
   useShortcuts();
 
@@ -170,6 +176,8 @@ export function App({ info }: { info: AppInfo }) {
         </AnimatePresence>
         <Toasts />
         <PlaylistEditorDialog />
+        <YouTubeLinkDialog />
+        <VideoHost />
       </div>
     </MotionConfig>
   );

@@ -101,7 +101,10 @@ export default function SettingsScreen() {
   const recents = useLibrary((s) => s.recents.length);
   const storefront = STOREFRONTS.find((s) => s.code === settings.country.toUpperCase());
   const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '1.0.0';
-  const build = Application.nativeBuildVersion ?? Constants.expoConfig?.ios?.buildNumber ?? '1';
+  const build =
+    Application.nativeBuildVersion ??
+    (Platform.OS === 'android' ? String(Constants.expoConfig?.android?.versionCode ?? 1) : Constants.expoConfig?.ios?.buildNumber) ??
+    '1';
 
   const importAudio = async () => {
     try {
@@ -186,7 +189,7 @@ export default function SettingsScreen() {
         </GroupedSection>
 
         <GroupedSection title="Listening">
-          {Platform.OS === 'ios' ? (
+          {Platform.OS === 'ios' || Platform.OS === 'android' ? (
             <SwitchRow
               icon="tap"
               iconColor="#30B0C7"
@@ -215,7 +218,8 @@ export default function SettingsScreen() {
                 title: 'Store Region',
                 message: 'Used for charts and search results.',
                 actions: STOREFRONTS.map((s) => ({
-                  label: `${s.name}${s.code === settings.country ? '  ✓' : ''}`,
+                  label: s.name,
+                  selected: s.code === settings.country,
                   onPress: () => core.updateSettings({ country: s.code }),
                 })),
               })

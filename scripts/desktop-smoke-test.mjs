@@ -4,6 +4,9 @@
 // Launches the real app with offline fixtures (LYRIX_FIXTURES=1) and WebView2
 // remote debugging, attaches Playwright over CDP, walks the main flows and
 // saves screenshots. Exits non-zero on failure or page errors.
+// In fixtures mode the full-song player is a stand-in for YouTube's embedded
+// player (no network) and the Rust backend simulates Spotify playing
+// "Neon Harbor", so both the YouTube and the now-playing paths run here.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -93,6 +96,10 @@ try {
     await tid('view-home').waitFor({ timeout: 30_000 });
     await tid('track-card').first().waitFor({ timeout: 15_000 });
     await page.getByText('Neon Harbor').first().waitFor();
+  });
+
+  await step('simulated Spotify session shows on Home (now_playing command)', async () => {
+    await tid('now-playing-card').waitFor({ timeout: 15_000 });
     await shot('01-home');
   });
 
@@ -104,15 +111,21 @@ try {
     await shot('02-search');
   });
 
-  await step('open song → synced lyrics', async () => {
+  await step('open song → full song (YouTube player) + synced lyrics', async () => {
     await tid('top-result').click();
     await tid('lyrics-view').waitFor({ timeout: 15_000 });
     await page.getByText('Streetlights hum a borrowed tune').first().waitFor({ timeout: 15_000 });
+    await page.locator('[data-testid="lyrics-view"][data-source="youtube"]').waitFor({ timeout: 15_000 });
+    await tid('fake-youtube').waitFor({ timeout: 10_000 });
+    const box = await tid('video-host').boundingBox();
+    if (!box || box.width < 200 || box.height < 200) throw new Error(`video player is ${box?.width}×${box?.height}, smaller than 200×200`);
     await shot('03-song');
   });
 
   await step('playback advances the active lyric line', async () => {
     const toggle = tid('play-toggle').first();
+    // The full song autoplays; only press play if it hasn't started.
+    await page.locator('[data-testid="play-toggle"][aria-label^="Pause"]').first().waitFor({ timeout: 10_000 }).catch(() => undefined);
     if (!/^Pause/.test((await toggle.getAttribute('aria-label')) ?? '')) await toggle.click();
     await page.waitForFunction(
       () => document.querySelector('[data-testid="lyric-line"][data-active="true"]') !== null,
@@ -127,12 +140,36 @@ try {
     await shot('04-lyrics-playing');
   });
 
-  await step('settings + library persist', async () => {
+  await step('closing lyrics keeps the song in the mini player', async () => {
     await page.keyboard.press('Escape');
     await tid('lyrics-view').waitFor({ state: 'detached', timeout: 10_000 });
+    await page.locator('[data-testid="video-host"][data-layout="mini"]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-testid="player-bar"][data-source="youtube"]').waitFor({ timeout: 10_000 });
+    await shot('05-mini-player');
+  });
+
+  await step('settings → Full songs', async () => {
     await page.keyboard.press('Control+Comma');
     await tid('view-settings').waitFor({ timeout: 10_000 });
-    await shot('05-settings');
+    await shot('06-settings');
+    await tid('settings-full-songs').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await tid('youtube-key-test').click();
+    await tid('youtube-key-result').waitFor({ timeout: 10_000 });
+    await shot('07-settings-full-songs');
+  });
+
+  await step('follow Spotify (simulated) in the lyrics view', async () => {
+    await tid('nav-home').click();
+    await tid('now-playing-card').click();
+    await page.locator('[data-testid="lyrics-view"][data-source="external"]').waitFor({ timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="lyric-line"][data-active="true"]') !== null, undefined, { timeout: 20_000 });
+    if (await tid('fake-youtube').count()) throw new Error('the YouTube player kept running while following Spotify');
+    const first = await activeLine();
+    await page.waitForTimeout(9_000);
+    const later = await activeLine();
+    console.log(`following Spotify: active line ${first} → ${later}`);
+    if (!(later > first)) throw new Error(`followed lyrics did not advance (${first} → ${later})`);
+    await shot('08-follow-spotify');
   });
 } catch (err) {
   console.error(err);

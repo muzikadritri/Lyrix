@@ -29,6 +29,7 @@ import {
   WifiOff,
   X,
 } from '../components/Icons';
+import { FullSongMenuItems, OpenInButton, SourceBadge } from '../components/FullSong';
 import { MenuItem, MenuLabel, MenuSeparator, Popover } from '../components/Overlays';
 import { PlayPauseButton } from '../components/PlayerBar';
 import { Scrubber } from '../components/Scrubber';
@@ -36,7 +37,7 @@ import { AddToPlaylistButton, FavoriteButton } from '../components/TrackActions'
 import { copyLyrics } from '../lib/actions';
 import { core } from '../lib/core';
 import { useFrame } from '../lib/hooks';
-import { player } from '../lib/player';
+import { player, sourceAttr } from '../lib/player';
 
 /* --------------------------------- Helpers -------------------------------- */
 
@@ -66,7 +67,19 @@ function animateScroll(el: HTMLElement, to: number, duration: number, state: { r
 
 /* ------------------------------ Synced lyrics ----------------------------- */
 
-function SyncedLyrics({ lines, durationMs, settings, aligned }: { lines: LyricLine[]; durationMs: number; settings: Settings; aligned: boolean }) {
+function SyncedLyrics({
+  lines,
+  durationMs,
+  settings,
+  aligned,
+  seekable,
+}: {
+  lines: LyricLine[];
+  durationMs: number;
+  settings: Settings;
+  aligned: boolean;
+  seekable: boolean;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const lineEls = useRef<(HTMLElement | null)[]>([]);
   const [active, setActive] = useState(() => (aligned ? findActiveLine(lines, player.lyricTime()) : -1));
@@ -177,10 +190,10 @@ function SyncedLyrics({ lines, durationMs, settings, aligned }: { lines: LyricLi
                 }}
                 className={`lyric ${state} ${gap ? 'is-gap' : ''}`}
                 style={{ ['--dist' as string]: dist, ['--fill' as string]: i < active ? '100%' : '0%' }}
-                onClick={() => player.seekToLyric(line.time)}
+                onClick={seekable ? () => player.seekToLyric(line.time) : undefined}
                 data-testid="lyric-line"
                 data-active={i === active ? 'true' : undefined}
-                title={aligned ? 'Jump here' : undefined}
+                title={aligned && seekable ? 'Jump here' : undefined}
               >
                 {gap ? (
                   <span className="lyric-dots" aria-label="Instrumental">
@@ -258,7 +271,7 @@ function LyricsBody({ track }: { track: Track }) {
     return (
       <>
         {mode === 'preview' && <div className="lyrics-banner">Preview clips aren't aligned with the lyrics, so lines won't highlight.</div>}
-        <SyncedLyrics key={track.id} lines={lyrics.synced} durationMs={durationMs} settings={settings} aligned={mode !== 'preview'} />
+        <SyncedLyrics key={track.id} lines={lyrics.synced} durationMs={durationMs} settings={settings} aligned={mode !== 'preview'} seekable={mode !== 'follow'} />
       </>
     );
   }
@@ -347,6 +360,13 @@ function MoreLyricsMenu({ track }: { track: Track }) {
         <MenuItem icon={<Captions size={15} />} disabled={!lyrics?.synced} onSelect={() => (close(), void copyLyrics(lyrics, track.title, true))}>
           Copy as LRC
         </MenuItem>
+        {track.source !== 'local' && track.source !== 'external' && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>Full song</MenuLabel>
+            <FullSongMenuItems track={track} close={close} />
+          </>
+        )}
       </Popover>
     </>
   );
@@ -358,15 +378,19 @@ export function LyricsView() {
   const track = useStore(player.store, (s) => s.track);
   const mode = useStore(player.store, (s) => s.mode);
   const lyrics = useStore(player.store, (s) => s.lyrics);
-  const canNext = useStore(player.store, (s) => s.index >= 0 && s.index < s.queue.length - 1);
+  const app = useStore(player.store, (s) => s.external?.app);
+  const canNext = useStore(player.store, (s) => s.mode === 'follow' || (s.index >= 0 && s.index < s.queue.length - 1));
   if (!track) return null;
+  const video = mode === 'youtube';
+  const follow = mode === 'follow';
   const [a, b] = gradientFor(`${track.album ?? track.title}${track.artist}`);
   const meta = [track.album, track.releaseYear].filter(Boolean).join(' · ');
 
   return (
     <motion.section
-      className="lyrics-view"
+      className={`lyrics-view ${video ? 'has-video' : ''}`}
       data-testid="lyrics-view"
+      data-source={sourceAttr(mode)}
       initial={{ opacity: 0, y: 36, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 28, scale: 0.99, transition: { duration: 0.2, ease: [0.3, 0, 1, 1] } }}
@@ -379,23 +403,32 @@ export function LyricsView() {
 
       <div className="lv-layout">
         <div className="lv-side">
-          <motion.div key={track.id} className="lv-art" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 24 }}>
-            <Artwork track={track} size="100%" radius="var(--radius-artwork-large)" eager />
-          </motion.div>
+          {video ? (
+            // The YouTube player (see VideoHost) is laid over this slot.
+            <div className="lv-video" data-video-slot data-testid="video-slot" />
+          ) : (
+            <motion.div key={track.id} className="lv-art" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 24 }}>
+              <Artwork track={track} size="100%" radius="var(--radius-artwork-large)" eager />
+            </motion.div>
+          )}
           <div className="lv-meta">
             <h1 className="lv-title">{track.title}</h1>
             <p className="lv-artist">{track.artist}</p>
-            {meta && <p className="lv-album">{meta}</p>}
+            {meta && !video && <p className="lv-album">{meta}</p>}
+            <div className="lv-sources">
+              <SourceBadge track={track} />
+              {track.source !== 'local' && <OpenInButton track={track} />}
+            </div>
           </div>
 
-          <Scrubber tone="onMedia" position={() => player.position()} duration={() => player.duration()} onSeek={(ms) => player.seek(ms)} />
+          <Scrubber tone="onMedia" position={() => player.position()} duration={() => player.duration()} onSeek={(ms) => player.seek(ms)} disabled={follow} />
 
           <div className="lv-transport">
-            <IconButton tone="onMedia" label="Previous" onClick={() => player.prev()}>
+            <IconButton tone="onMedia" label={follow ? `Previous in ${app ?? 'the other app'}` : 'Previous'} onClick={() => player.prev()}>
               <SkipBack size={20} fill="currentColor" />
             </IconButton>
             <PlayPauseButton size="lg" tone="onMedia" />
-            <IconButton tone="onMedia" label="Next" disabled={!canNext} onClick={() => player.next()}>
+            <IconButton tone="onMedia" label={follow ? `Next in ${app ?? 'the other app'}` : 'Next'} disabled={!canNext} onClick={() => player.next()}>
               <SkipForward size={20} fill="currentColor" />
             </IconButton>
           </div>
@@ -433,6 +466,16 @@ export function LyricsView() {
             {mode === 'local' && (
               <p>
                 <FileMusic size={14} /> <strong>Playing from your PC.</strong> Lyrics follow the audio exactly.
+              </p>
+            )}
+            {video && (
+              <p>
+                <strong>Full song on YouTube.</strong> Lyrics follow the video. Wrong video? Use the YouTube menu above.
+              </p>
+            )}
+            {follow && (
+              <p>
+                <strong>Following {app ?? 'another app'}.</strong> Lyrics move with the song. Skip or pause here or in {app ?? 'the app'}.
               </p>
             )}
           </div>

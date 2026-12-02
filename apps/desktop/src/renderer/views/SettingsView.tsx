@@ -1,8 +1,8 @@
-import { formatRelative, type Settings } from '@lyrix/shared';
+import { formatRelative, musicServices, MUSIC_SERVICES, type MusicService, type Settings } from '@lyrix/shared';
 import { useStore, useSyncStatus } from '@lyrix/shared/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Kbd, Segmented, Spinner, Switch } from '../components/Controls';
-import { Check, Cloud, Copy, Monitor, Moon, Sun } from '../components/Icons';
+import { ArrowUpRight, Check, CircleX, Cloud, Copy, Eye, EyeOff, Monitor, Moon, Sun, YouTubeMark } from '../components/Icons';
 import { ConfirmDialog } from '../components/Overlays';
 import { bridge, isNative, loadDesktopPrefs, saveDesktopPrefs, type AppInfo, type HostStatus } from '../lib/bridge';
 import { core } from '../lib/core';
@@ -49,6 +49,120 @@ function OffsetStepper() {
         +
       </button>
     </div>
+  );
+}
+
+const KEY_STEPS: { text: ReactNode; link?: { label: string; url: string } }[] = [
+  {
+    text: (
+      <>
+        Open the <strong>Google Cloud console</strong> and create a project (any name). It's free and needs no billing.
+      </>
+    ),
+    link: { label: 'New project', url: 'https://console.cloud.google.com/projectcreate' },
+  },
+  {
+    text: (
+      <>
+        Enable <strong>YouTube Data API v3</strong> for that project.
+      </>
+    ),
+    link: { label: 'Open the API', url: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com' },
+  },
+  {
+    text: (
+      <>
+        Go to <strong>Credentials → Create credentials → API key</strong> and copy the key.
+      </>
+    ),
+    link: { label: 'Credentials', url: 'https://console.cloud.google.com/apis/credentials' },
+  },
+  {
+    text: (
+      <>
+        Paste it above and press <strong>Test</strong>. Optional: restrict the key to “YouTube Data API v3”.
+      </>
+    ),
+    link: { label: 'Google’s guide', url: 'https://developers.google.com/youtube/v3/getting-started' },
+  },
+];
+
+function YouTubeKeyField() {
+  const saved = useStore(core.settings, (s) => s.youtubeApiKey);
+  const [show, setShow] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const test = async () => {
+    setTesting(true);
+    setResult(null);
+    try {
+      const r = await core.testYouTubeKey(saved.trim());
+      setResult(r);
+      if (r.ok) {
+        core.updateSettings({ fullSongs: true });
+        toast('Your key works. Full songs are on.', { tone: 'success' });
+      }
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <>
+      <Row
+        title="YouTube API key"
+        description={saved ? 'Saved on this PC only. Lyrix uses it to find the official video for each song.' : 'Needed to find songs automatically. Pasting a YouTube link always works without one.'}
+        testId="setting-youtube-key"
+      >
+        <div className="key-field">
+          <span className="field-control">
+            <input
+              type={show ? 'text' : 'password'}
+              value={saved}
+              placeholder="Paste your key"
+              spellCheck={false}
+              autoComplete="off"
+              aria-label="YouTube API key"
+              onChange={(e) => {
+                core.updateSettings({ youtubeApiKey: e.target.value.trim() });
+                setResult(null);
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && saved && void test()}
+              data-testid="youtube-key-input"
+            />
+            <button className="key-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide key' : 'Show key'} title={show ? 'Hide key' : 'Show key'} data-testid="youtube-key-show">
+              {show ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </span>
+          <Button variant="secondary" onClick={() => void test()} disabled={!saved || testing} data-testid="youtube-key-test">
+            {testing ? <Spinner size={14} /> : 'Test'}
+          </Button>
+        </div>
+      </Row>
+      {result && (
+        <div className={`setting-note ${result.ok ? 'is-ok' : 'is-warn'}`} data-testid="youtube-key-result">
+          {result.ok ? <Check size={15} /> : <CircleX size={15} />} {result.message}
+        </div>
+      )}
+      <div className="key-steps" data-testid="youtube-key-steps">
+        <p className="key-steps-title">Get a free key in about two minutes</p>
+        <ol>
+          {KEY_STEPS.map((step, i) => (
+            <li key={i}>
+              <span className="key-step-n">{i + 1}</span>
+              <span className="key-step-text">{step.text}</span>
+              {step.link && (
+                <button className="link-btn" onClick={() => bridge.app.openExternal(step.link!.url)}>
+                  {step.link.label} <ArrowUpRight size={13} />
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+        <p className="setting-desc">The free quota covers about 100 new songs a day. Songs Lyrix has found once are remembered, so playing them again costs nothing.</p>
+      </div>
+    </>
   );
 }
 
@@ -199,6 +313,41 @@ export function SettingsView() {
         </Row>
       </Group>
 
+      <section className="settings-group" data-testid="settings-full-songs">
+        <h2>
+          Full songs <YouTubeMark size={18} />
+        </h2>
+        <div className="settings-card">
+          <Row
+            title="Play full songs from YouTube"
+            description="Plays the whole song in YouTube’s official player, with the lyrics in sync. The video stays on screen while it plays."
+            testId="setting-full-songs"
+          >
+            <Switch label="Play full songs from YouTube" checked={settings.fullSongs} onChange={(fullSongs) => set({ fullSongs })} />
+          </Row>
+          <YouTubeKeyField />
+          <Row title="Open songs in" description="Where “Open in” sends a song: the lyrics view, and every song’s menu." testId="setting-open-in">
+            <select className="select" value={settings.openIn} onChange={(e) => set({ openIn: e.target.value as MusicService })} aria-label="Open songs in">
+              {MUSIC_SERVICES.map((s) => (
+                <option key={s} value={s}>
+                  {musicServices[s].name}
+                </option>
+              ))}
+            </select>
+          </Row>
+        </div>
+      </section>
+
+      <Group title="Other apps">
+        <Row
+          title="Lyrics for what's playing"
+          description="Show lyrics for songs playing in Spotify, YouTube Music in your browser and other players, using Windows media controls. Works with free Spotify accounts."
+          testId="setting-follow-now-playing"
+        >
+          <Switch label="Lyrics for what's playing" checked={settings.followNowPlaying} onChange={(followNowPlaying) => set({ followNowPlaying })} />
+        </Row>
+      </Group>
+
       <Group title="Music">
         <Row title="Store region" description="Used for search results and the Top Songs chart.">
           <select className="select" value={settings.country} onChange={(e) => set({ country: e.target.value })} aria-label="Store region">
@@ -245,7 +394,7 @@ export function SettingsView() {
             Clear history
           </Button>
         </Row>
-        <Row title="Reset settings" description="Restore defaults. Your favorites and playlists are kept.">
+        <Row title="Reset settings" description="Restore defaults. Your favorites, playlists and YouTube key are kept.">
           <Button variant="ghost" onClick={() => setConfirmReset(true)}>
             Reset
           </Button>
@@ -253,7 +402,7 @@ export function SettingsView() {
       </Group>
 
       <Group title="About">
-        <Row title={`Lyrix ${info?.version ?? ''}`} description="Lyrics via LRCLIB · Search and charts via the Apple iTunes Search API.">
+        <Row title={`Lyrix ${info?.version ?? ''}`} description="Lyrics via LRCLIB · Search and charts via the Apple iTunes Search API · Full songs via YouTube’s embedded player.">
           <span className="setting-badge">
             <Check size={14} /> Up to date
           </span>
@@ -301,7 +450,9 @@ export function SettingsView() {
         description="Theme, lyrics and window preferences go back to their defaults."
         confirmLabel="Reset settings"
         onConfirm={() => {
+          const youtubeApiKey = core.settings.getState().youtubeApiKey;
           core.resetSettings();
+          if (youtubeApiKey) core.updateSettings({ youtubeApiKey });
           toast('Settings reset');
         }}
       />

@@ -81,7 +81,36 @@ jobs:
           xcrun simctl openurl "$DEVICE" "lyrix://search" || true
           sleep 5
           xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/search.png
-          xcrun simctl spawn "$DEVICE" launchctl list | grep -q app.lyrix.mobile && echo "Lyrix is running"
+          for route in library settings; do
+            xcrun simctl openurl "$DEVICE" "lyrix://$route" || true
+            sleep 4
+            xcrun simctl io "$DEVICE" screenshot "../screenshots-ci/$route.png"
+          done
+          xcrun simctl ui "$DEVICE" appearance light
+          xcrun simctl openurl "$DEVICE" "lyrix://" || true
+          sleep 4
+          xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/home-light.png
+          if xcrun simctl spawn "$DEVICE" launchctl list | grep -q app.lyrix.mobile; then
+            echo "Lyrix is running"
+          else
+            echo "::error::Lyrix is not running any more (crash?)"
+            xcrun simctl spawn "$DEVICE" log show --last 3m --style compact --predicate 'process == "Lyrix"' | tail -80 || true
+            exit 1
+          fi
+
+      # Also print small copies of the screenshots into the job log (collapsed),
+      # for environments that can read logs but can't download artifacts.
+      - name: Screenshots in the log
+        if: always()
+        working-directory: apps/mobile
+        run: |
+          for f in screenshots-ci/*.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 -Z 900 "$f" --out /tmp/shot.jpg >/dev/null
+            echo "::group::screenshot-base64 $(basename "${f%.png}").jpg"
+            base64 -b 2000 -i /tmp/shot.jpg
+            echo "::endgroup::"
+          done
 
       - name: Build for device (unsigned) and package .ipa
         working-directory: apps/mobile/ios

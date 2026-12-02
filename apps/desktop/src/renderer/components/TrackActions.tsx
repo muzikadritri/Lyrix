@@ -6,6 +6,7 @@ import { nav } from '../lib/nav';
 import { player } from '../lib/player';
 import { toast } from '../lib/toast';
 import { Button, IconButton, TextField } from './Controls';
+import { FullSongMenuItems } from './FullSong';
 import { Ellipsis, Heart, ListPlus, MicVocal, Plus } from './Icons';
 import { Dialog, MenuItem, MenuLabel, MenuSeparator, Popover } from './Overlays';
 
@@ -206,6 +207,8 @@ export function TrackMenuButton({ track, queue, extra }: { track: Track; queue?:
           {fav ? 'Remove from Favorites' : 'Add to Favorites'}
         </MenuItem>
         {extra?.(close)}
+        <MenuSeparator />
+        <FullSongMenuItems track={track} close={close} compact />
         <MenuSeparator />
         <PlaylistMenuItems track={track} onDone={close} />
       </Popover>

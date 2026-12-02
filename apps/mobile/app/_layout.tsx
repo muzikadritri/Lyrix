@@ -1,13 +1,16 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ActionSheetHost } from '../src/components/ActionSheet';
+import { loadIconFonts } from '../src/components/Icon';
 import { ToastHost } from '../src/components/Toast';
 import { core } from '../src/core';
 import { useSettings } from '../src/hooks';
+import { material } from '../src/lib/platform';
 import { ThemeProvider, useAppTheme } from '../src/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -38,6 +41,8 @@ function NavigationTheme({ children }: { children: ReactNode }) {
     <NavigationThemeProvider value={theme}>
       {children}
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Android: navigation-button contrast follows the in-app theme (no-op elsewhere). */}
+      <NavigationBar style={isDark ? 'light' : 'dark'} />
     </NavigationThemeProvider>
   );
 }
@@ -53,17 +58,29 @@ function AppStack() {
           presentation: Platform.OS === 'ios' ? 'modal' : 'fullScreenModal',
           contentStyle: { backgroundColor: '#08080B' },
           gestureEnabled: true,
+          // Android: the lyrics player rises from the mini player and back/the chevron lowers it.
+          ...(Platform.OS === 'android' ? { animation: 'slide_from_bottom' as const } : null),
         }}
       />
       <Stack.Screen
         name="account"
-        options={{
-          presentation: 'formSheet',
-          sheetAllowedDetents: [0.94],
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 28,
-          contentStyle: { backgroundColor: colors.groupedBackground },
-        }}
+        options={
+          material
+            ? {
+                // A Material full-screen dialog (close button, title) rather than a bottom sheet,
+                // so the sign-in form gets the whole screen above the keyboard.
+                presentation: 'fullScreenModal',
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: colors.groupedBackground },
+              }
+            : {
+                presentation: 'formSheet',
+                sheetAllowedDetents: [0.94],
+                sheetGrabberVisible: true,
+                sheetCornerRadius: 28,
+                contentStyle: { backgroundColor: colors.groupedBackground },
+              }
+        }
       />
     </Stack>
   );
@@ -74,9 +91,8 @@ export default function RootLayout() {
   const settings = useSettings();
 
   useEffect(() => {
-    core
-      .init()
-      .catch(() => undefined)
+    // Icon fonts load behind the splash screen (Android/web; instant on iOS).
+    Promise.all([core.init().catch(() => undefined), loadIconFonts()])
       .finally(() => {
         setReady(true);
         SplashScreen.hideAsync().catch(() => undefined);
