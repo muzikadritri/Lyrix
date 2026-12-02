@@ -722,7 +722,10 @@ export class Player {
   private onNowPlaying(np: NowPlaying | null) {
     if (this.state.mode !== 'follow') return;
     if (!np) {
-      this.patch({ playing: false });
+      // The app stopped reporting (closed, or following was turned off): freeze the clock.
+      const ext = this.state.external;
+      const now = Date.now();
+      this.patch({ playing: false, external: ext ? { ...ext, playing: false, positionMs: nowPlayingPosition(ext, now), sampledAt: now } : null });
       return;
     }
     if (!sameNowPlaying(this.state.external, np)) {
