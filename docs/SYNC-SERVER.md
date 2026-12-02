@@ -9,7 +9,7 @@ SQLite, about 5 MB) that you run yourself. **It costs nothing.**
 
 The Windows app has the sync server built in.
 
-1. **Lyrix for Windows → Settings → Sync → turn on "Host sync on this PC".**
+1. **Lyrix for Windows → Settings → Account & sync → turn on "Host sync on this PC".**
    Windows Firewall asks once whether to allow Lyrix on private networks: allow it.
    The desktop app signs itself in to `http://127.0.0.1:8787`.
 2. Settings shows your PC's address, e.g. `http://192.168.1.20:8787`.
