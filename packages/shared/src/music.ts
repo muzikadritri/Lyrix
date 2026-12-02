@@ -41,6 +41,38 @@ interface RssResponse {
   feed?: { title?: string; results?: RssSong[] };
 }
 
+/** One entry of the legacy iTunes RSS feed (itunes.apple.com/<cc>/rss/topsongs/…/json). */
+export interface LegacyRssEntry {
+  'im:name'?: { label?: string };
+  'im:artist'?: { label?: string };
+  'im:image'?: { label?: string }[];
+  'im:releaseDate'?: { label?: string };
+  id?: { label?: string; attributes?: { 'im:id'?: string } };
+  category?: { attributes?: { label?: string; term?: string } };
+}
+
+interface LegacyRssResponse {
+  feed?: { entry?: LegacyRssEntry | LegacyRssEntry[] };
+}
+
+/** Converts a legacy iTunes RSS entry into the RSS v2 song shape. */
+export function rssSongFromLegacy(e: LegacyRssEntry): RssSong | null {
+  const id = e.id?.attributes?.['im:id'];
+  const name = e['im:name']?.label;
+  const artistName = e['im:artist']?.label;
+  if (!id || !name || !artistName) return null;
+  const images = e['im:image'] ?? [];
+  return {
+    id,
+    name,
+    artistName,
+    artworkUrl100: images[images.length - 1]?.label,
+    releaseDate: e['im:releaseDate']?.label,
+    url: e.id?.label,
+    genres: e.category?.attributes?.label ? [{ name: e.category.attributes.label }] : undefined,
+  };
+}
+
 /** Swap the size segment of an mzstatic artwork URL (e.g. 100x100bb → 600x600bb). */
 export function artworkAt(url: string | undefined, size: number): string | undefined {
   if (!url) return undefined;
@@ -255,10 +287,34 @@ export class MusicApi {
   /** Apple Music "Top Songs" chart for the storefront, enriched with durations and previews. */
   async topSongs(options: SearchOptions = {}): Promise<Track[]> {
     const limit = Math.min(options.limit ?? 25, 100);
-    const url = `${this.rssBase}/api/v2/${this.country.toLowerCase()}/music/most-played/${limit}/songs.json`;
-    const res = await this.http.getJson<RssResponse>(url, { signal: options.signal });
-    if (res.status !== 200 || !res.data?.feed?.results) throw new HttpError(`Charts request failed (${res.status})`, res.status, url);
-    const chart = res.data.feed.results.map(trackFromRss);
+    let songs: RssSong[] | null = null;
+    let lastError: unknown = null;
+    // Apple Music "most played" (RSS v2), then the legacy iTunes top-songs feed,
+    // which is served from the same host as search.
+    try {
+      const url = `${this.rssBase}/api/v2/${this.country.toLowerCase()}/music/most-played/${limit}/songs.json`;
+      const res = await this.http.getJson<RssResponse>(url, { signal: options.signal });
+      if (res.status === 200 && res.data?.feed?.results?.length) songs = res.data.feed.results;
+      else lastError = new HttpError(`Charts request failed (${res.status})`, res.status, url);
+    } catch (err) {
+      if (options.signal?.aborted) throw err;
+      lastError = err;
+    }
+    if (!songs) {
+      const url = `${this.itunesBase}/${this.country.toLowerCase()}/rss/topsongs/limit=${limit}/json`;
+      try {
+        const res = await this.http.getJson<LegacyRssResponse>(url, { signal: options.signal });
+        const entries = res.data?.feed?.entry;
+        const list = (Array.isArray(entries) ? entries : entries ? [entries] : []).map(rssSongFromLegacy).filter((x): x is RssSong => x !== null);
+        if (res.status === 200 && list.length) songs = list;
+        else lastError ??= new HttpError(`Charts request failed (${res.status})`, res.status, url);
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        lastError ??= err;
+      }
+    }
+    if (!songs) throw lastError instanceof Error ? lastError : new Error('Charts are unavailable');
+    const chart = songs.map(trackFromRss);
     try {
       const enriched = await this.lookup(chart.map((t) => t.id), options.signal);
       const byId = new Map(enriched.map((t) => [t.id, t]));

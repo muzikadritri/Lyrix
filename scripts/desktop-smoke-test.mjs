@@ -7,8 +7,8 @@
 // In fixtures mode the full-song player is a stand-in for YouTube's embedded
 // player (no network) and the Rust backend simulates Spotify playing
 // "Neon Harbor", so both the YouTube and the now-playing paths run here.
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -35,21 +35,72 @@ const app = spawn(resolve(exe), [], {
     ...process.env,
     LYRIX_FIXTURES: '1',
     LYRIX_USER_DATA: userData,
+    // Lyrix opens the DevTools port itself in fixtures mode; the WebView2
+    // variable is a second route in case the app's own setting is ignored.
+    LYRIX_REMOTE_DEBUGGING_PORT: String(port),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   },
   stdio: 'inherit',
 });
 app.on('exit', (code) => console.log(`app exited with ${code}`));
 
-async function connect() {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
+let exited = null;
+app.on('exit', (code) => (exited = code));
+
+/** What's running, for when attaching fails (Windows only). */
+function diagnostics() {
+  if (process.platform !== 'win32') return;
+  const ps = (cmd) => {
     try {
-      return await pw.chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-    } catch {
-      await new Promise((r) => setTimeout(r, 1000));
+      console.log(execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', timeout: 30_000 }));
+    } catch (err) {
+      console.log(`(diagnostics failed: ${err.message})`);
     }
+  };
+  console.log('::group::Diagnostics: Lyrix and WebView2 processes');
+  ps("Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Lyrix|msedgewebview2' } | Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-List | Out-String -Width 400");
+  ps('Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -eq ' + port + ' | Format-Table | Out-String');
+  console.log('::endgroup::');
+  // A desktop screenshot, printed like the others.
+  const jpg = join(outDir, 'FAILED-desktop.jpg');
+  ps(
+    `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ` +
+      `$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($bmp); ` +
+      `$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save('${jpg.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Jpeg); ` +
+      `Write-Output "desktop $($b.Width)x$($b.Height)"`,
+  );
+  try {
+    const b64 = readFileSync(jpg).toString('base64');
+    console.log('::group::screenshot-base64 FAILED-desktop.jpg');
+    for (let i = 0; i < b64.length; i += 2000) console.log(b64.slice(i, i + 2000));
+    console.log('::endgroup::');
+  } catch {
+    /* no screenshot */
   }
+}
+
+async function connect() {
+  const started = Date.now();
+  const deadline = started + 90_000;
+  let lastLog = 0;
+  while (Date.now() < deadline) {
+    if (exited !== null) throw new Error(`Lyrix exited early with code ${exited}`);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/version`);
+      if (res.ok) {
+        console.log('DevTools endpoint up after', Math.round((Date.now() - started) / 1000), 's:', (await res.json()).Browser);
+        return await pw.chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      }
+    } catch {
+      /* not up yet */
+    }
+    if (Date.now() - lastLog > 15_000) {
+      lastLog = Date.now();
+      console.log(`waiting for the WebView2 DevTools port ${port}… (${Math.round((Date.now() - started) / 1000)} s)`);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  diagnostics();
   throw new Error('could not attach to WebView2 over CDP');
 }
 

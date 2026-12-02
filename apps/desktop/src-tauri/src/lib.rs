@@ -66,8 +66,27 @@ fn data_dir(app: &tauri::App) -> PathBuf {
     app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Lyrix"))
 }
 
+/// Automated UI tests attach over the Chrome DevTools Protocol. The port is
+/// opened only in offline fixtures mode (`LYRIX_FIXTURES=1`) and only when
+/// `LYRIX_REMOTE_DEBUGGING_PORT` is set, never in normal use.
+fn test_debugging_port() -> Option<u16> {
+    if std::env::var("LYRIX_FIXTURES").as_deref() != Ok("1") {
+        return None;
+    }
+    std::env::var("LYRIX_REMOTE_DEBUGGING_PORT").ok()?.parse().ok()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    if let Some(port) = test_debugging_port() {
+        for window in &mut context.config_mut().app.windows {
+            // wry's defaults plus the debugging port (WebView2 only).
+            window.additional_browser_args = Some(format!(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port={port}"
+            ));
+        }
+    }
     tauri::Builder::default()
         // Must be first: a second launch focuses the running window instead.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -162,6 +181,6 @@ pub fn run() {
             nowplaying::now_playing,
             nowplaying::now_playing_control,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Lyrix");
 }

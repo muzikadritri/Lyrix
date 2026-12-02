@@ -103,3 +103,28 @@ describe('MusicApi (fixtures)', () => {
     await expect(failing.search('x')).rejects.toThrow(/503/);
   });
 });
+
+describe('charts fallback', () => {
+  it('uses the legacy iTunes top-songs feed when Apple Music RSS fails', async () => {
+    const fixtures = createFixtureHttpClient(0);
+    const urls: string[] = [];
+    const http: HttpClient = {
+      getJson(url, opts) {
+        urls.push(url);
+        if (url.includes('rss.applemarketingtools.com')) return Promise.reject(new Error('Network request failed'));
+        return fixtures.getJson(url, opts);
+      },
+    };
+    const api = new MusicApi({ http, country: 'US' });
+    const chart = await api.topSongs({ limit: 5 });
+    expect(chart[0]?.title).toBe('Neon Harbor');
+    expect(chart[0]?.id).toBe('itunes:900000001');
+    expect(chart[0]?.durationMs).toBe(214_000); // enriched via lookup
+    expect(urls.some((u) => u.includes('itunes.apple.com/us/rss/topsongs/limit=5/json'))).toBe(true);
+  });
+
+  it('still throws when both feeds fail', async () => {
+    const http: HttpClient = { getJson: async () => ({ status: 503, data: null }) };
+    await expect(new MusicApi({ http }).topSongs()).rejects.toThrow();
+  });
+});

@@ -237,6 +237,22 @@ export function fixtureResponse(url: string): { status: number; body: unknown } 
     const results = SONGS.filter((s) => ids.includes(String(s.id))).map(toItunes);
     return { status: 200, body: { resultCount: results.length, results } };
   }
+  if (u.hostname === 'itunes.apple.com' && /^\/[a-z]{2}\/rss\/topsongs\//.test(u.pathname)) {
+    return {
+      status: 200,
+      body: {
+        feed: {
+          entry: SONGS.map((s) => ({
+            'im:name': { label: s.title },
+            'im:artist': { label: s.artist },
+            'im:image': [{ label: art(s.colors[0], s.colors[1], s.album.split(' ')[0]!) }],
+            id: { label: `https://music.apple.com/us/song/${s.id}`, attributes: { 'im:id': String(s.id) } },
+            category: { attributes: { label: s.genre } },
+          })),
+        },
+      },
+    };
+  }
   if (u.hostname === 'rss.applemarketingtools.com') {
     return { status: 200, body: { feed: { title: 'Top Songs', results: SONGS.map(toRss) } } };
   }
