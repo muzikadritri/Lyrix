@@ -109,7 +109,7 @@ npm run desktop:dist      # release build + NSIS installer
 | File | Rename to |
 | --- | --- |
 | `target\release\bundle\nsis\Lyrix_1.0.0_x64-setup.exe` | `Lyrix-Setup.exe` |
-| `target\release\lyrix-desktop.exe` | `Lyrix-Portable.exe` |
+| `target\release\Lyrix.exe` | `Lyrix-Portable.exe` |
 
 The first Rust build takes a few minutes. Later builds are incremental.
 

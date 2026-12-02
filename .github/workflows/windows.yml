@@ -61,9 +61,12 @@ jobs:
         shell: pwsh
         run: |
           Start-Process -FilePath (Resolve-Path release/Lyrix-Setup.exe) -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter 'Lyrix.exe' -ErrorAction SilentlyContinue |
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Include 'Lyrix.exe', 'lyrix-desktop.exe' -ErrorAction SilentlyContinue |
                  Where-Object { $_.FullName -notmatch '\\Temp\\' } | Select-Object -First 1
-          if (-not $exe) { throw 'Lyrix.exe was not installed under %LOCALAPPDATA%' }
+          if (-not $exe) {
+            Get-ChildItem "$env:LOCALAPPDATA\Lyrix", "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 40 FullName
+            throw 'Lyrix.exe was not installed under %LOCALAPPDATA%'
+          }
           Write-Host "Installed: $($exe.FullName)"
           $lnk = Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Recurse -Filter 'Lyrix*.lnk' | Select-Object -First 1
           if ($lnk) { Write-Host "Start menu shortcut: $($lnk.FullName)" } else { Write-Host '::warning::Start menu shortcut not found' }
