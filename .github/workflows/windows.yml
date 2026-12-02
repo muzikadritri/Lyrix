@@ -62,7 +62,7 @@ jobs:
         shell: pwsh
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1
-          node apps/desktop/scripts/smoke-test.mjs "$env:LYRIX_EXE" apps/desktop/release/screenshots
+          node scripts/desktop-smoke-test.mjs "$env:LYRIX_EXE" apps/desktop/release/screenshots
 
       - name: Portable build launches
         shell: pwsh
