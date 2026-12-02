@@ -1,21 +1,56 @@
-import type { AddressInfo } from 'node:net';
+/**
+ * End-to-end tests for the Rust sync server (`lyrix-sync`). They run the real
+ * binary and talk to it over HTTP, including two LyrixCore "devices" (a
+ * desktop and a phone) syncing through it with the shared TypeScript client.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LyrixCore, type KeyValueStorage, type Track } from '@lyrix/shared';
 import { createFixtureHttpClient } from '@lyrix/shared/fixtures';
-import { createLyrixServer } from '../src/app';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const exe = process.platform === 'win32' ? 'lyrix-sync.exe' : 'lyrix-sync';
+const binary =
+  process.env.LYRIX_SYNC_BIN ??
+  [join(here, '../../../target/debug', exe), join(here, '../../../target/release', exe)].find((p) => existsSync(p)) ??
+  join(here, '../../../target/debug', exe);
 
 let base = '';
-let close: () => Promise<void>;
+let child: ChildProcess;
 
 beforeAll(async () => {
-  const { server } = createLyrixServer({ dbFile: ':memory:', jwtSecret: 'test-secret-'.padEnd(40, 'x'), authRateLimit: 1000 });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  close = () => new Promise((r) => server.close(() => r()));
+  if (!existsSync(binary)) throw new Error(`Build the server first: cargo build -p lyrix-sync (missing ${resolve(binary)})`);
+  child = spawn(binary, [], {
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      PORT: '0',
+      LYRIX_IN_MEMORY: '1',
+      LYRIX_AUTH_RATE_LIMIT: '1000',
+      LYRIX_JWT_SECRET: 'test-secret-'.padEnd(40, 'x'),
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  base = await new Promise<string>((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error('server did not start')), 15_000);
+    let buffer = '';
+    child.stdout!.on('data', (chunk: Buffer) => {
+      buffer += chunk.toString();
+      const m = /listening on (http:\/\/[\d.]+:\d+)/.exec(buffer);
+      if (m) {
+        clearTimeout(timer);
+        ok(m[1]!);
+      }
+    });
+    child.on('exit', (code) => fail(new Error(`server exited with ${code}`)));
+  });
 });
 
-afterAll(async () => {
-  await close();
+afterAll(() => {
+  child?.kill('SIGTERM');
 });
 
 async function call(method: string, path: string, body?: unknown, token?: string) {

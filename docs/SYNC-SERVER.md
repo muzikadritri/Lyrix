@@ -1,28 +1,50 @@
-# Lyrix sync server
+# Lyrix sync: accounts, favorites & playlists
 
-The account system and favorites/playlist sync are served by `server/`, a
-small Node.js service with **zero runtime dependencies** (Node ≥ 22.13, built-in
-`node:sqlite`). Both apps work fully offline as guests. Signing in to a sync
-server merges the guest library into the account and keeps every device in step.
+Lyrix works fully offline without an account. Your favorites, playlists and
+history are stored on the device. To sync between Windows and iPhone you sign in
+to a **Lyrix sync server**: a small Rust program (`crates/lyrix-sync`, axum +
+SQLite, about 5 MB) that you run yourself. **It costs nothing.**
 
-## Run it
+## Option 1: Host sync on your PC (recommended, zero setup)
 
-### Docker (recommended)
+The Windows app has the sync server built in.
+
+1. **Lyrix for Windows → Settings → Sync → turn on "Host sync on this PC".**
+   Windows Firewall asks once whether to allow Lyrix on private networks: allow it.
+   The desktop app signs itself in to `http://127.0.0.1:8787`.
+2. Settings shows your PC's address, e.g. `http://192.168.1.20:8787`.
+3. **Lyrix for iPhone → Settings → Account → Sync server**: enter that address,
+   then create an account (or sign in with the same email and password you used on
+   Windows). Allow "Local Network" access when iOS asks.
+
+Your iPhone syncs whenever it's on the same Wi-Fi as the PC and Lyrix is running
+there. Away from home, edits are queued on the phone and sync automatically when
+you're back.
+
+**Sync from anywhere, still free:** install [Tailscale](https://tailscale.com)
+(free for personal use) on the PC and the iPhone. Then use the PC's Tailscale
+address (`http://100.x.y.z:8787`) instead.
+
+## Option 2: Run the server on any always-on machine
+
+A Raspberry Pi, a NAS, an old laptop or a home server all work.
+
+### Prebuilt binary (from source)
 
 ```bash
-# from the repository root
-docker build -f server/Dockerfile -t lyrix-sync .
-docker run -d --name lyrix-sync -p 8787:8787 -v lyrix-data:/data lyrix-sync
+cargo build -p lyrix-sync --release        # → target/release/lyrix-sync(.exe)
+LYRIX_DATA_DIR=./data ./target/release/lyrix-sync
+```
+
+### Docker
+
+```bash
+docker build -f crates/lyrix-sync/Dockerfile -t lyrix-sync .
+docker run -d --name lyrix-sync -p 8787:8787 -v lyrix-data:/data --restart unless-stopped lyrix-sync
 curl http://localhost:8787/health
 ```
 
-### Node
-
-```bash
-npm install
-npm run build -w @lyrix/server
-PORT=8787 LYRIX_DATA_DIR=./data npm run start -w @lyrix/server
-```
+On startup the server prints every address it can be reached at on your network.
 
 ### Configuration
 
@@ -34,25 +56,16 @@ PORT=8787 LYRIX_DATA_DIR=./data npm run start -w @lyrix/server
 | `LYRIX_JWT_SECRET` | generated | Token signing key (≥ 32 chars). Generated and stored in the data dir when unset |
 | `LYRIX_CORS_ORIGIN` | `*` | CORS allow-origin header |
 | `LYRIX_TRUST_PROXY` | `0` | Set to `1` behind a reverse proxy so rate limits use `X-Forwarded-For` |
+| `LYRIX_AUTH_RATE_LIMIT` | `30` | Sign-in/sign-up attempts per IP per 5 minutes |
 
-### Deploying publicly
+If you expose the server to the internet, put it behind HTTPS (for example
+Caddy's automatic certificates). iOS only allows plain `http://` for local network
+addresses.
 
-Any container host works (Fly.io, Railway, Render, a VPS). Requirements:
+To pre-fill the server address in the apps at build time:
 
-1. **HTTPS.** iOS App Transport Security blocks plain-HTTP servers, so put the
-   server behind TLS (the host's managed TLS, Caddy, nginx…).
-2. **A persistent volume** mounted at `/data`.
-3. Optionally a fixed `LYRIX_JWT_SECRET` so tokens survive a volume reset.
-
-Then enter the URL (e.g. `https://sync.example.com`) in either app under
-**Account → Sync server**. To pre-fill it for everyone, set it at build time:
-
-- Windows: `LYRIX_SYNC_URL=https://sync.example.com npm run desktop:dist`
-- iPhone: `EXPO_PUBLIC_LYRIX_SYNC_URL=https://sync.example.com` in the EAS build
-  environment (`eas.json` → `build.production.env`).
-
-For local development the desktop app can talk to `http://localhost:8787`
-directly, and the iOS Simulator can reach the Mac's localhost the same way.
+- Windows: `LYRIX_SYNC_URL=http://192.168.1.20:8787 npm run desktop:dist`
+- iPhone: `EXPO_PUBLIC_LYRIX_SYNC_URL=...` when building
 
 ## API
 
@@ -77,11 +90,10 @@ timestamp and a `deleted` tombstone flag.
 1. The client sends every locally edited entity (`changes`) plus the last
    server `cursor` it saw (`since`).
 2. The server keeps an entity only if its `updatedAt` is newer than the stored
-   one (**last-write-wins**). Each accepted write gets a new global sequence
-   number.
+   one (**last-write-wins**). Each accepted write gets a new global sequence number.
 3. The server returns all of the user's entities with a sequence number greater
-   than `since`, along with the new `cursor`. The client merges them with the
-   same rule. `hasMore` means it should call again.
+   than `since`, along with the new `cursor`. The client merges them with the same rule.
+   `hasMore` means it should call again.
 
 Deletions are tombstones, so they propagate like any other edit. A guest
 library that signs in is marked entirely dirty and merged into the account.
@@ -93,5 +105,15 @@ after edits (debounced), every 90 s, and on demand.
 - Passwords are hashed with scrypt (N=16384, r=8, p=1, 16-byte salt) and compared in constant time.
 - Tokens are HS256 JWTs (60-day expiry) bound to a per-user `token_version`.
   Deleting the account invalidates every token immediately.
-- Auth endpoints are rate limited per IP (30 attempts / 5 min).
+- Auth endpoints are rate limited per IP.
 - Request bodies are capped at 4 MB, with at most 2,000 changes and 512 KB per entity.
+
+### Tests
+
+```bash
+npm test -w @lyrix/sync-server   # cargo unit tests + TypeScript end-to-end tests against the real binary
+```
+
+The end-to-end suite (`crates/lyrix-sync/e2e/server.test.ts`) runs two
+`LyrixCore` instances, a "desktop" and a "phone", against the server. It covers
+guest merge, two-way edits, deletions, sign-out, offline queueing and expired tokens.

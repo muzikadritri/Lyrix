@@ -8,8 +8,8 @@
 export const brand = {
   name: 'Lyrix',
   tagline: 'Every word, right on time.',
-  /** Installer / executable base name required by the Windows deliverable. */
-  windowsArtifactName: 'MusicLyrics',
+  /** Windows deliverables: Lyrix-Setup.exe and Lyrix-Portable.exe. */
+  windowsArtifactName: 'Lyrix',
   bundleId: 'app.lyrix.mobile',
   appId: 'app.lyrix.desktop',
 } as const;

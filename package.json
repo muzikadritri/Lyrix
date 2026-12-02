@@ -6,7 +6,7 @@
   "workspaces": [
     "packages/*",
     "apps/*",
-    "server"
+    "crates/lyrix-sync"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -15,9 +15,9 @@
     "desktop:build": "npm run build -w @lyrix/desktop",
     "desktop:dist": "npm run dist:win -w @lyrix/desktop",
     "mobile:start": "npm run start -w @lyrix/mobile",
-    "server:dev": "npm run dev -w @lyrix/server",
-    "server:start": "npm run start -w @lyrix/server",
-    "brand:render": "node scripts/render-brand.mjs"
+    "server:start": "npm run start -w @lyrix/sync-server",
+    "brand:render": "node scripts/render-brand.mjs",
+    "server:build": "npm run build -w @lyrix/sync-server"
   },
   "engines": {
     "node": ">=22.13"

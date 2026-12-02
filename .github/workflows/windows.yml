@@ -1,14 +1,19 @@
 name: Windows build
 
-# Builds MusicLyrics-Setup.exe (NSIS installer) and MusicLyrics-Portable.exe on
-# a real Windows runner, installs the app silently, launches it and captures
-# screenshots. Push a tag like v1.0.0 to also publish a GitHub Release.
+# Builds the Tauri (Rust) Windows app on a real Windows runner:
+#   Lyrix-Setup.exe     NSIS installer (per-user, Start menu + desktop shortcut,
+#                       installs WebView2 automatically if it is missing)
+#   Lyrix-Portable.exe  single self-contained executable, no install needed
+# then installs silently, launches the installed app, drives the UI over
+# WebView2's DevTools protocol and uploads screenshots.
+# Free: GitHub Actions minutes are free for public repositories.
+# Push a tag like v1.0.0 to also publish a GitHub Release with both files.
 
 on:
   push:
     branches: ['**']
     tags: ['v*']
-    paths-ignore: ['apps/mobile/**', 'server/**', 'docs/**', '**/*.md']
+    paths-ignore: ['apps/mobile/**', 'docs/**', '**/*.md']
   workflow_dispatch:
 
 concurrency:
@@ -18,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -27,6 +32,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
 
       - name: Install
         run: npm ci --no-audit --no-fund
@@ -34,74 +41,74 @@ jobs:
       - name: Typecheck
         run: npm run typecheck -w @lyrix/desktop
 
-      - name: Build installer + portable
+      - name: Build (tauri build → NSIS)
         run: npm run dist:win -w @lyrix/desktop
-        env:
-          # Code signing is optional: set WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD secrets to sign.
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: List artifacts
-        shell: pwsh
-        run: Get-ChildItem apps/desktop/release -File | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
-
-      - name: Silent install + launch smoke test
+      - name: Collect Lyrix-Setup.exe + Lyrix-Portable.exe
         shell: pwsh
         run: |
-          $setup = Resolve-Path apps/desktop/release/MusicLyrics-Setup.exe
-          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Lyrix\Lyrix.exe'
-          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 | Select-Object FullName; throw "Lyrix.exe not installed at $exe" }
-          Write-Host "Installed to $exe"
-          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lyrix.lnk'
-          if (Test-Path $lnk) { Write-Host "Start menu shortcut: $lnk" } else { Write-Host "::warning::Start menu shortcut not found at $lnk" }
-          "LYRIX_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force release | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw 'NSIS installer not found' }
+          Copy-Item $setup.FullName release/Lyrix-Setup.exe
+          $exe = @('target/release/Lyrix.exe', 'target/release/lyrix-desktop.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) { throw 'Release executable not found' }
+          Copy-Item $exe release/Lyrix-Portable.exe
+          Get-ChildItem release | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
 
-      - name: UI test on the installed app (Playwright + fixtures)
+      - name: Silent install
+        shell: pwsh
+        run: |
+          Start-Process -FilePath (Resolve-Path release/Lyrix-Setup.exe) -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter 'Lyrix.exe' -ErrorAction SilentlyContinue |
+                 Where-Object { $_.FullName -notmatch '\\Temp\\' } | Select-Object -First 1
+          if (-not $exe) { throw 'Lyrix.exe was not installed under %LOCALAPPDATA%' }
+          Write-Host "Installed: $($exe.FullName)"
+          $lnk = Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Recurse -Filter 'Lyrix*.lnk' | Select-Object -First 1
+          if ($lnk) { Write-Host "Start menu shortcut: $($lnk.FullName)" } else { Write-Host '::warning::Start menu shortcut not found' }
+          "LYRIX_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: UI test on the installed app (Playwright over WebView2 CDP, offline fixtures)
         shell: pwsh
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1
-          node scripts/desktop-smoke-test.mjs "$env:LYRIX_EXE" apps/desktop/release/screenshots
+          node scripts/desktop-smoke-test.mjs "$env:LYRIX_EXE" release/screenshots
 
       - name: Portable build launches
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath (Resolve-Path apps/desktop/release/MusicLyrics-Portable.exe) -PassThru
-          Start-Sleep -Seconds 20
-          $running = Get-Process -Name 'Lyrix' -ErrorAction SilentlyContinue
-          if (-not $running) { throw 'Portable build did not stay running' }
-          Write-Host "Portable build running (pids: $($running.Id -join ', '))"
-          $running | Stop-Process -Force
+          $p = Start-Process -FilePath (Resolve-Path release/Lyrix-Portable.exe) -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "Portable build exited early (code $($p.ExitCode))" }
+          Write-Host "Portable build running (pid $($p.Id))"
+          Stop-Process -Id $p.Id -Force
 
-      - name: Upload installer
+      - name: Upload Lyrix-Setup.exe
         uses: actions/upload-artifact@v4
         with:
-          name: MusicLyrics-Setup
-          path: apps/desktop/release/MusicLyrics-Setup.exe
+          name: Lyrix-Setup
+          path: release/Lyrix-Setup.exe
           if-no-files-found: error
-      - name: Upload portable
+      - name: Upload Lyrix-Portable.exe
         uses: actions/upload-artifact@v4
         with:
-          name: MusicLyrics-Portable
-          path: apps/desktop/release/MusicLyrics-Portable.exe
+          name: Lyrix-Portable
+          path: release/Lyrix-Portable.exe
           if-no-files-found: error
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-screenshots
-          path: apps/desktop/release/screenshots
+          path: release/screenshots
           if-no-files-found: ignore
 
-      - name: Publish release (tags only)
+      - name: Publish GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            apps/desktop/release/MusicLyrics-Setup.exe \
-            apps/desktop/release/MusicLyrics-Portable.exe \
+          gh release create "$GITHUB_REF_NAME" release/Lyrix-Setup.exe release/Lyrix-Portable.exe \
             --title "Lyrix $GITHUB_REF_NAME" --generate-notes || \
-          gh release upload "$GITHUB_REF_NAME" apps/desktop/release/MusicLyrics-*.exe --clobber
+          gh release upload "$GITHUB_REF_NAME" release/Lyrix-Setup.exe release/Lyrix-Portable.exe --clobber

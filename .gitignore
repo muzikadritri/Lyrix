@@ -27,10 +27,11 @@ apps/mobile/web-build/
 *.mobileprovision
 expo-env.d.ts
 
-# Server data
-server/data/
+# Sync server data
+**/data/
 
 # Test output
 coverage/
 test-results/
 playwright-report/
+/target/

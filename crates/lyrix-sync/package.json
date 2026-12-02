@@ -1,0 +1,15 @@
+{
+  "name": "@lyrix/sync-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rust sync server (cargo) + TypeScript end-to-end tests against the real binary",
+  "scripts": {
+    "build": "cargo build -p lyrix-sync --release",
+    "start": "cargo run -p lyrix-sync --release",
+    "test": "cargo test -p lyrix-sync && cargo build -p lyrix-sync && vitest run --root e2e"
+  },
+  "devDependencies": {
+    "@lyrix/shared": "*",
+    "vitest": "^5.1.2"
+  }
+}
