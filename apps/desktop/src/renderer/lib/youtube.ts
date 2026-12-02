@@ -303,14 +303,13 @@ export class FakeYouTubePlayer implements VideoPlayer {
     root.dataset.testid = 'fake-youtube';
     root.setAttribute('role', 'img');
     root.setAttribute('aria-label', 'YouTube player (demo)');
-    const art = track.artworkUrl ? `<img class="fake-yt-art" src="${track.artworkUrl}" alt="" />` : '';
-    const title = (options.title ?? track.title).replace(/</g, '&lt;');
-    const channel = (options.channel ?? `${track.artist} - Topic`).replace(/</g, '&lt;');
+    const title = options.title ?? track.title;
+    const channel = options.channel ?? `${track.artist} - Topic`;
     root.innerHTML = `
-      <div class="fake-yt-video">${art}<div class="fake-yt-vignette"></div></div>
+      <div class="fake-yt-video"><div class="fake-yt-vignette"></div></div>
       <div class="fake-yt-top">
-        <span class="fake-yt-avatar">${channel.charAt(0)}</span>
-        <span class="fake-yt-titles"><b>${title}</b><i>${channel}</i></span>
+        <span class="fake-yt-avatar"></span>
+        <span class="fake-yt-titles"><b></b><i></i></span>
       </div>
       <div class="fake-yt-bottom">
         <div class="fake-yt-progress"><div class="fake-yt-fill"></div></div>
@@ -320,6 +319,16 @@ export class FakeYouTubePlayer implements VideoPlayer {
           <span class="fake-yt-logo">${svg('<rect x="1" y="5" width="22" height="14" rx="4" fill="#FF0033"/><path d="M10 9v6l5-3z" fill="#fff"/>', 20)}<b>YouTube</b></span>
         </div>
       </div>`;
+    if (track.artworkUrl) {
+      const img = document.createElement('img');
+      img.className = 'fake-yt-art';
+      img.alt = '';
+      img.src = track.artworkUrl;
+      root.querySelector('.fake-yt-video')!.prepend(img);
+    }
+    root.querySelector('.fake-yt-avatar')!.textContent = channel.charAt(0);
+    root.querySelector('.fake-yt-titles b')!.textContent = title;
+    root.querySelector('.fake-yt-titles i')!.textContent = channel;
     container.appendChild(root);
     this.root = root;
     this.els = {

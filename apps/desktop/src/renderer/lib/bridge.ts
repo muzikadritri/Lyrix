@@ -10,6 +10,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import type { NowPlaying } from '@lyrix/shared';
 
 export type WindowMaterial = 'mica' | 'acrylic' | 'none';
 
@@ -186,6 +187,13 @@ export const bridge = {
       if (isNative) void openUrl(url).catch(() => undefined);
       else window.open(url, '_blank', 'noopener');
     },
+  },
+
+  /** What Spotify / a browser / another player is playing (Windows media controls). */
+  nowPlaying: {
+    get: (): Promise<NowPlaying | null> => (isNative ? invoke<NowPlaying | null>('now_playing') : Promise.resolve(null)),
+    control: (action: 'play_pause' | 'next' | 'previous'): Promise<boolean> =>
+      isNative ? invoke<boolean>('now_playing_control', { action }) : Promise.resolve(false),
   },
 
   syncHost: {

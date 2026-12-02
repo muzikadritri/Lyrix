@@ -3,6 +3,7 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useEffect, useState } from 'react';
+import { material } from '../lib/platform';
 import { useAppTheme } from '../theme';
 
 let liquidGlass: boolean | null = null;
@@ -50,12 +51,21 @@ export interface GlassProps {
  * Liquid Glass surface. iOS 26 renders the system material (with lensing and
  * interactive highlights); earlier iOS versions fall back to a UIVisualEffect
  * blur with a hairline highlight, and the web preview to CSS backdrop-filter.
+ * The Material design (Android) has no glass: it gets a solid tonal surface,
+ * or a dimmed translucent one over the artwork on the lyrics screen.
  */
 export function Glass({ children, style, radius = 22, variant = 'regular', tone = 'auto', interactive, tintColor }: GlassProps) {
   const theme = useAppTheme();
   const reduceTransparency = useReduceTransparency();
   const dark = tone === 'dark' || theme.isDark;
   const shape: ViewStyle = { borderRadius: radius, overflow: 'hidden' };
+
+  if (material) {
+    const fill =
+      tintColor ??
+      (tone === 'dark' ? (variant === 'clear' ? 'rgba(255,255,255,0.14)' : 'rgba(16,15,20,0.72)') : theme.colors.containerHigh);
+    return <View style={[shape, { backgroundColor: fill }, style]}>{children}</View>;
+  }
 
   if (hasLiquidGlass() && !reduceTransparency) {
     return (
