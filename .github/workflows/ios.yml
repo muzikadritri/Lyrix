@@ -10,7 +10,7 @@ name: iOS build
 on:
   push:
     branches: ['**']
-    paths-ignore: ['apps/desktop/**', 'server/**', '**/*.md']
+    paths-ignore: ['apps/desktop/**', 'server/**', 'docs/**', '**/*.md']
   workflow_dispatch:
     inputs:
       eas_profile:

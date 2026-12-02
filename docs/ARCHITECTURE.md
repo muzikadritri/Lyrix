@@ -1,0 +1,118 @@
+# Architecture
+
+Lyrix is an npm-workspaces monorepo. The Windows and iPhone apps share their
+**brand, design tokens, domain model, music/lyrics clients, account system and
+sync engine** through `@lyrix/shared`. Each platform builds its own UI on top,
+designed for that platform rather than scaled up or down from the other.
+
+```
+Lyrix/
+├── packages/shared/        @lyrix/shared: TypeScript, no platform deps
+│   ├── src/tokens.ts       design system: palette, themes, type ramp, spacing, radii, motion
+│   ├── src/types.ts        Track, Lyrics, Favorite, Playlist, Settings, sync protocol
+│   ├── src/music.ts        iTunes Search + Apple Music charts + LRCLIB lyrics client
+│   ├── src/lrc.ts          LRC parser, active-line search, karaoke progress
+│   ├── src/library.ts      pure reducers for favorites/playlists/recents + LWW merge
+│   ├── src/sync.ts         SyncClient (HTTP) + SyncEngine (background sync, offline queue)
+│   ├── src/store.ts        observable stores + persistence adapters
+│   ├── src/core.ts         LyrixCore: the app controller both platforms instantiate
+│   ├── src/playback.ts     PlaybackClock for sing-along mode
+│   ├── src/react.ts        useStore / useSyncStatus hooks (@lyrix/shared/react)
+│   ├── src/fixtures.ts     offline demo data (fictional songs) for tests & screenshots
+│   └── test/               Vitest unit tests
+├── apps/desktop/           Windows app: Electron + React + Vite
+├── apps/mobile/            iPhone app: Expo (React Native) + expo-router
+├── server/                 account + sync server (Node, node:sqlite, zero deps)
+├── assets/brand/           logo/icon sources (SVG) → scripts/render-brand.mjs
+├── docs/                   guides (this file, Windows, iOS, sync server)
+└── .github/workflows/      CI, Windows installer build, iOS Xcode/EAS builds
+```
+
+## Shared core
+
+`LyrixCore` (in `packages/shared/src/core.ts`) is created once per app with
+platform adapters:
+
+| Adapter | Windows | iPhone |
+| --- | --- | --- |
+| `storage` (library, settings) | JSON files in `%APPDATA%\Lyrix` via IPC (atomic writes) | AsyncStorage |
+| `secureStorage` (session token) | same JSON store | Keychain (`expo-secure-store`) |
+| `http` (music & lyrics APIs) | Electron main-process `net.fetch` over IPC (no CORS, host allowlist) | `fetch` |
+| `fetchImpl` (sync server) | renderer `fetch` | `fetch` |
+
+UI code subscribes with `useStore(core.library, selector)` and calls actions
+such as `core.toggleFavorite(track)`, `core.createPlaylist(name)`,
+`core.signIn(...)` and `core.syncNow()`. All persistence and sync bookkeeping
+happens inside the core, so both apps behave the same way.
+
+## Music & lyrics data
+
+- **Search** uses the iTunes Search API (`entity=song`): title, artist, album,
+  600 px artwork, duration and a 30-second preview.
+- **Charts** come from the Apple Music marketing RSS feed ("Most played"),
+  enriched through iTunes lookup.
+- **Lyrics** come from [LRCLIB](https://lrclib.net). Lookup first tries an exact
+  match on title, artist, album and duration. If that fails, it runs a fuzzy search
+  scored on title, artist and duration, and prefers time-synced lyrics.
+
+None of these need API keys.
+
+### Playback modes
+
+Synced lyrics need a clock. Lyrix has three:
+
+1. **Sing-along:** a virtual clock (`PlaybackClock`) runs over the full song length
+   while the music plays on any device. Tap or click a line to resync, and nudge
+   the offset ±0.5 s.
+2. **Preview:** plays Apple's 30-second clip.
+3. **Local file:** open an audio file on Windows, or import one on iPhone. The real
+   audio position drives the lyrics, so sync is exact. Embedded tags (title, artist,
+   cover, lyrics) are read where available.
+
+## Design system
+
+`packages/shared/src/tokens.ts` is the single source of truth.
+
+- **Color:** ink neutrals plus one accent, *Ember* (`#FF5C3D`), in dark and light
+  themes. The lyrics screen always uses an "immersive" palette over blurred artwork.
+- **Type:** one ramp (display → caption, plus a lyric style). Windows resolves it
+  to Segoe UI Variable and iPhone to SF Pro, the native optical-size-aware system faces.
+- **Shape:** 4-pt spacing scale, radii from 6 to 28 plus a pill radius, artwork radii.
+- **Motion:** shared durations and easing curves (used as CSS cubic-béziers on desktop),
+  plus spring presets (`snappy`, `gentle`, `lyric`) used by Motion on Windows and
+  Reanimated on iOS.
+- **Brand:** the "lyrics sheet" mark is three lines with the middle one
+  karaoke-filled in Ember. Sources are in `assets/brand/`; `npm run brand:render`
+  regenerates `icon.ico`, the iOS icon and the splash image.
+
+Platform adaptations:
+
+- **Windows:** frameless window with a custom title bar and window controls,
+  Mica/Acrylic backdrop on Windows 11, sidebar and player-bar layout, keyboard
+  shortcuts, taskbar thumbnail buttons and progress, media keys and the system
+  media flyout (Media Session), tray, single instance, persisted window bounds.
+- **iPhone:** Liquid Glass tab bar and controls (`expo-glass-effect` on iOS 26, with
+  a blur fallback), native large-title stacks, the native search bar, SF Symbols,
+  a sheet-presented lyrics screen with swipe-to-dismiss, haptics, safe areas,
+  dark mode and touch-first layouts.
+
+## Sync
+
+See [SYNC-SERVER.md](SYNC-SERVER.md#sync-protocol). In short: offline-first,
+per-entity last-write-wins with tombstones, cursor-based delta pulls and a guest
+library that merges on sign-in. The end-to-end test in
+`server/test/server.test.ts` runs a "desktop" core and a "phone" core against a
+real server.
+
+## Testing
+
+```bash
+npm test                             # shared + server (Vitest)
+npm run typecheck                    # every workspace
+npm run build -w @lyrix/desktop      # Windows bundle
+(cd apps/mobile && EXPO_OFFLINE=1 npx expo export -p ios)   # iOS Hermes bundle
+```
+
+CI runs all of these on every push. The Windows and iOS workflows also build
+the real binaries on Windows and macOS runners (see [WINDOWS.md](WINDOWS.md) and
+[IOS.md](IOS.md)).

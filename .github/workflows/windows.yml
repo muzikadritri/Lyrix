@@ -8,7 +8,7 @@ on:
   push:
     branches: ['**']
     tags: ['v*']
-    paths-ignore: ['apps/mobile/**', '**/*.md']
+    paths-ignore: ['apps/mobile/**', 'server/**', 'docs/**', '**/*.md']
   workflow_dispatch:
 
 concurrency:
