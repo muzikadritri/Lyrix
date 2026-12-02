@@ -218,6 +218,7 @@ export class SyncEngine {
       if (this.options.getSession()?.token !== session.token) return;
       library.setState((s) => applySyncResponse(s, pushed, res.changes, res.cursor));
       this.setStatus({ state: 'idle', lastSyncedAt: library.getState().lastSyncedAt });
+      if (res.hasMore) this.again = true;
     } catch (err) {
       const apiErr = err instanceof ApiError ? err : null;
       if (apiErr?.status === 401) {

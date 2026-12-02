@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, test & bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Shared package — typecheck & unit tests
+        run: |
+          npx tsc --noEmit -p packages/shared/tsconfig.json
+          npm test -w @lyrix/shared
+      - name: Sync server — typecheck, build & tests (incl. two-device sync)
+        run: |
+          npm run typecheck -w @lyrix/server
+          npm run build -w @lyrix/server
+          npm test -w @lyrix/server
+      - name: Windows app — typecheck & production bundle
+        run: |
+          npm run typecheck -w @lyrix/desktop
+          npm run build -w @lyrix/desktop
+      - name: iPhone app — typecheck & Hermes bundle
+        working-directory: apps/mobile
+        run: |
+          npx tsc --noEmit
+          npx expo export --platform ios --output-dir dist/ios
+        env:
+          EXPO_OFFLINE: '1'
+
+  server-docker:
+    name: Sync server Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f server/Dockerfile -t lyrix-sync .
+      - name: Smoke test
+        run: |
+          docker run -d --name lyrix -p 8787:8787 lyrix-sync
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8787/health && break; sleep 1; done
+          curl -fs -X POST http://127.0.0.1:8787/v1/auth/register \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"ci@example.com","password":"password123"}' | grep -q token
+          docker logs lyrix

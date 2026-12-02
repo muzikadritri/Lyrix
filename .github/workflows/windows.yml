@@ -1,0 +1,107 @@
+name: Windows build
+
+# Builds MusicLyrics-Setup.exe (NSIS installer) and MusicLyrics-Portable.exe on
+# a real Windows runner, installs the app silently, launches it and captures
+# screenshots. Push a tag like v1.0.0 to also publish a GitHub Release.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore: ['apps/mobile/**', '**/*.md']
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck -w @lyrix/desktop
+
+      - name: Build installer + portable
+        run: npm run dist:win -w @lyrix/desktop
+        env:
+          # Code signing is optional: set WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD secrets to sign.
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: List artifacts
+        shell: pwsh
+        run: Get-ChildItem apps/desktop/release -File | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+
+      - name: Silent install + launch smoke test
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path apps/desktop/release/MusicLyrics-Setup.exe
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Lyrix\Lyrix.exe'
+          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 | Select-Object FullName; throw "Lyrix.exe not installed at $exe" }
+          Write-Host "Installed to $exe"
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lyrix.lnk'
+          if (Test-Path $lnk) { Write-Host "Start menu shortcut: $lnk" } else { Write-Host "::warning::Start menu shortcut not found at $lnk" }
+          "LYRIX_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: UI test on the installed app (Playwright + fixtures)
+        shell: pwsh
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          node apps/desktop/scripts/smoke-test.mjs "$env:LYRIX_EXE" apps/desktop/release/screenshots
+
+      - name: Portable build launches
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path apps/desktop/release/MusicLyrics-Portable.exe) -PassThru
+          Start-Sleep -Seconds 20
+          $running = Get-Process -Name 'Lyrix' -ErrorAction SilentlyContinue
+          if (-not $running) { throw 'Portable build did not stay running' }
+          Write-Host "Portable build running (pids: $($running.Id -join ', '))"
+          $running | Stop-Process -Force
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicLyrics-Setup
+          path: apps/desktop/release/MusicLyrics-Setup.exe
+          if-no-files-found: error
+      - name: Upload portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicLyrics-Portable
+          path: apps/desktop/release/MusicLyrics-Portable.exe
+          if-no-files-found: error
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshots
+          path: apps/desktop/release/screenshots
+          if-no-files-found: ignore
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            apps/desktop/release/MusicLyrics-Setup.exe \
+            apps/desktop/release/MusicLyrics-Portable.exe \
+            --title "Lyrix $GITHUB_REF_NAME" --generate-notes || \
+          gh release upload "$GITHUB_REF_NAME" apps/desktop/release/MusicLyrics-*.exe --clobber

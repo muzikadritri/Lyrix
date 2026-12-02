@@ -136,6 +136,8 @@ export interface SyncResponse {
   cursor: number;
   serverTime: number;
   changes: SyncChange[];
+  /** More changes are waiting after `cursor` (the client should sync again). */
+  hasMore?: boolean;
 }
 
 export interface AuthResponse {
