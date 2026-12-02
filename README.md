@@ -1,0 +1,104 @@
+<p align="center">
+  <img src="assets/brand/icon-rounded.svg" width="96" height="96" alt="Lyrix icon">
+</p>
+
+<h1 align="center">Lyrix</h1>
+<p align="center"><b>Every word, right on time.</b><br>
+Music search and time-synced lyrics for <b>Windows 10/11</b> and <b>iPhone</b>, with your favorites and playlists synced between them.<br>
+100% free: no subscriptions, no API keys, no paid hosting.</p>
+
+---
+
+| | Windows | iPhone |
+| --- | --- | --- |
+| Tech | **Tauri 2 (Rust)** + React + TypeScript | **Expo / React Native** + TypeScript |
+| UI | Frameless custom window, Mica/Acrylic, sidebar + player bar, keyboard-first | Liquid Glass tab bar and controls, native stacks and search, haptics, sheets |
+| Download | `Lyrix-Setup.exe` (installer) and `Lyrix-Portable.exe` | `Lyrix-unsigned.ipa` → install free with Sideloadly/AltStore |
+| Guide | [docs/WINDOWS.md](docs/WINDOWS.md) | [docs/IOS.md](docs/IOS.md) |
+
+Both apps share one design system, brand, domain model, music/lyrics clients,
+account system and sync engine (`packages/shared`). Each UI is built for its own
+platform.
+
+## Features
+
+- **Search** any song (iTunes Search API) and browse the **Top Songs** chart.
+- **Time-synced lyrics** (LRCLIB): karaoke-style highlighting, smooth auto-scroll,
+  tap or click a line to jump, ±offset, three text sizes, and plain-text fallback.
+- **Sing-along clock**: follow the lyrics in real time while the song plays anywhere.
+- **Local files**: open an MP3/FLAC/M4A on Windows, or import one on iPhone. The real
+  audio drives the lyrics, so sync is exact.
+- **30-second previews** of any track.
+- **Favorites, playlists and history**, offline-first.
+- **Accounts and sync** between Windows and iPhone. The sync server is built into the
+  Windows app ("Host sync on this PC"), so there's no cloud bill. See
+  [docs/SYNC-SERVER.md](docs/SYNC-SERVER.md).
+- Dark and light themes, the same brand and motion language on both platforms.
+
+## Get the apps (free)
+
+**Windows:** open the repository's **Actions → Windows build →** latest successful run **→
+Artifacts**, then download **`Lyrix-Setup`** (installer) or **`Lyrix-Portable`**.
+Pushing a tag like `v1.0.0` also publishes both files on the **Releases** page.
+Nothing else needs to be installed: the installer adds Microsoft's WebView2
+automatically on the rare Windows 10 PC that lacks it.
+
+> The `.exe` isn't code-signed (a certificate costs money), so Windows SmartScreen
+> may say "Windows protected your PC". Click **More info → Run anyway**.
+
+**iPhone:** **Actions → iOS build → Artifacts → `Lyrix-unsigned-ipa`**, then sideload it
+with your free Apple ID using Sideloadly or AltStore. Step-by-step instructions are in
+[docs/IOS.md](docs/IOS.md#0-the-100-free-way-to-get-lyrix-on-your-iphone).
+Publishing on the App Store needs Apple's paid developer program. The project is
+ready for that (EAS Build/Submit), but personal use never needs it.
+
+## Build it yourself
+
+Requirements: **Node.js 22.13+** and **Rust** (stable, via rustup). On Windows,
+also the Visual Studio C++ Build Tools (the Tauri prerequisites).
+
+```bash
+npm install                      # all workspaces
+
+# Windows app
+npm run desktop:dev              # run with hot reload
+npm run desktop:dist             # → target/release/bundle/nsis/*-setup.exe (+ target/release/Lyrix.exe)
+
+# iPhone app
+cd apps/mobile && npx expo start # Expo dev server (press i for the iOS Simulator on a Mac)
+
+# Sync server (standalone)
+npm run server:start             # cargo run -p lyrix-sync --release → http://localhost:8787
+
+# Quality
+npm test                         # shared unit tests + Rust server tests + end-to-end sync tests
+npm run typecheck
+cargo clippy --workspace
+```
+
+## Project structure
+
+```
+Lyrix/
+├── packages/shared/      design tokens, types, music & lyrics API, LRC parser, library + sync engine (TS)
+├── apps/desktop/         Windows app: React UI (src/renderer) + Rust backend (src-tauri)
+├── apps/mobile/          iPhone app: Expo Router screens, Liquid Glass components
+├── crates/lyrix-sync/    sync server in Rust (axum + SQLite): library, binary, Dockerfile, e2e tests
+├── assets/brand/         logo and icon sources (SVG); `npm run brand:render` regenerates all icons
+├── scripts/              icon rendering, Windows UI smoke test
+├── docs/                 ARCHITECTURE, WINDOWS, IOS, SYNC-SERVER guides
+└── .github/workflows/    CI, Windows installer build, iOS build
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
+
+## Data sources & licensing
+
+- Song search, charts, artwork and previews: Apple's public iTunes Search API and
+  marketing RSS feeds (free, no key).
+- Lyrics: [LRCLIB](https://lrclib.net), a free community lyrics database (no key).
+- Lyrics are copyrighted by their authors. Lyrix is fine for personal use. A
+  commercial App Store release should license lyrics from a provider (see
+  [docs/IOS.md](docs/IOS.md#content-licensing-read-before-submitting)).
+- The demo/test fixtures in `packages/shared/src/fixtures.ts` are fictional songs
+  with original lyrics written for this project.
