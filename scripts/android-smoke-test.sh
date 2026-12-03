@@ -27,6 +27,9 @@ adb shell input keyevent KEYCODE_WAKEUP || true
 adb shell wm dismiss-keyguard || true
 adb shell svc power stayon true || true
 adb shell settings put system screen_off_timeout 1800000 || true
+# A slow emulator can show "<app> isn't responding" for the system launcher, which
+# covers every screenshot. Test devices hide those dialogs.
+adb shell settings put global hide_error_dialogs 1 || true
 # Dark mode first, like the iOS CI screenshots; light mode at the end.
 adb shell cmd uimode night yes || true
 adb shell wm size
@@ -97,7 +100,24 @@ check() {
   echo "ok: $1"
 }
 
+# Tap "Wait" on an "isn't responding" dialog if one is showing anyway.
+dismiss_anr() {
+  local xml xy
+  adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 0
+  xml=$(adb exec-out cat /sdcard/lyrix-ui.xml 2> /dev/null)
+  [[ "$xml" == *"isn't responding"* ]] || return 0
+  xy=$(echo "$xml" | grep -oE '<node [^>]*text="Wait"[^>]*>' | head -1 |
+    grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' |
+    sed -E 's/bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"/\1 \2 \3 \4/' |
+    awk '{ printf "%d %d\n", ($1 + $3) / 2, ($2 + $4) / 2 }')
+  echo "dismissing an \"isn't responding\" dialog"
+  # shellcheck disable=SC2086
+  if [ -n "$xy" ]; then adb shell input tap $xy; else adb shell input keyevent KEYCODE_BACK; fi
+  sleep 1
+}
+
 shot() {
+  dismiss_anr
   adb exec-out screencap -p > "$OUT/$1.png"
   echo "screenshot $1.png ($(wc -c < "$OUT/$1.png") bytes)"
 }
@@ -169,6 +189,7 @@ endstep
 step "Lyrics player"
 open_url "lyrix://"
 sleep 4
+dismiss_anr
 if tap_view 'card-' || tap_view 'Number 1\.' || tap_view 'track-row-'; then
   sleep 10
   check "open lyrics"
@@ -196,20 +217,35 @@ open_url "lyrix://song?q=rick%20astley%20never%20gonna%20give%20you%20up&youtube
 sleep 25
 check "full song"
 shot 10-full-song
-TEXT=$(screen_text)
-echo "--- on screen:"
-echo "$TEXT" | head -60
-if [ -z "$(find_view 'youtube-player')" ]; then
-  echo "::warning::the YouTube player is not on screen"
-elif echo "$TEXT" | grep -qiE 'error 15[23]|configuration error|unavailable|not available'; then
-  echo "::warning::YouTube's player shows an error (see the text above and 10-full-song.png)"
-elif echo "$TEXT" | grep -qx 'Pause'; then
-  echo "ok: the full song is playing (the lyrics follow YouTube's player)"
+full_song_state() {
+  local text
+  text=$(screen_text)
+  echo "--- on screen:"
+  echo "$text" | head -60
+  if [ -z "$(find_view 'youtube-player')" ]; then
+    echo "::warning::the YouTube player is not on screen"
+  elif echo "$text" | grep -qiE 'error 15[23]|configuration error|unavailable|not available'; then
+    echo "::warning::YouTube's player shows an error (see the text above and the screenshot)"
+  elif echo "$text" | grep -qx 'Pause'; then
+    echo "ok: the full song is playing (the lyrics follow YouTube's player)"
+    return 0
+  else
+    echo "the full song is not playing yet"
+  fi
+  return 1
+}
+if ! full_song_state; then
+  # Like a user would: press play (Lyrix forwards it to YouTube's player).
+  tap_view 'play-button' && echo "tapped play"
+  sleep 15
+  shot 11-full-song-after-play
+  full_song_state || echo "::warning::the full song did not play (see 11-full-song-after-play.png and the log below)"
 else
-  echo "::warning::the full song did not start playing within 25 s (an ad, or no network?)"
+  sleep 10
+  shot 11-full-song-later
 fi
-sleep 10
-shot 11-full-song-later
+echo "--- YouTube player events and WebView console"
+grep -E 'ReactNativeJS.*\[youtube\]|chromium.*CONSOLE|cr_media|MediaCodec.*(error|Error)' "$OUT/logcat-all.txt" | tail -40 || true
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 check "back from the full song"

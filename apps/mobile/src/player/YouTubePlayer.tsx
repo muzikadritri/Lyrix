@@ -85,7 +85,7 @@ export function playerHtml(videoId: string, startMs: number, autoplay: boolean):
   };
   var s = document.createElement('script');
   s.src = 'https://www.youtube.com/iframe_api';
-  s.onerror = function () { post({ type: 'error', code: -1 }); };
+  s.onerror = function () { console.log('lyrix-player: iframe_api failed to load'); post({ type: 'error', code: -1 }); };
   document.head.appendChild(s);
 })();
 </script>
@@ -133,6 +133,8 @@ export function YouTubePlayer({ videoId, style }: { videoId: string; style?: Sty
       return;
     }
     if (m.v !== videoId) return;
+    // One line per player event (not the time ticks): shows up in logcat / Console.app.
+    if (m.type !== 'time') console.log(`[youtube] ${videoId} ${m.type}${m.s !== undefined ? ` state=${m.s}` : ''}${m.code !== undefined ? ` code=${m.code}` : ''}`);
     switch (m.type) {
       case 'ready':
         player.onVideoReady(m.d ?? 0);
