@@ -446,10 +446,12 @@ export default function PlayerScreen() {
           <RoundButton icon="more" label="More actions" onPress={more} testID="player-more" />
         </View>
         {video ? (
-          <Animated.View entering={FadeIn.duration(260)} style={styles.videoBlock}>
+          // A plain View: Android draws nothing for a WebView whose parent runs an
+          // entering (opacity) animation, so the player gets no fade-in.
+          <View style={styles.videoBlock}>
             {/* YouTube's player: always visible while it plays (>= 200×200). */}
             <YouTubePlayer videoId={video.videoId} style={{ width: videoWidth, height: videoHeight }} />
-          </Animated.View>
+          </View>
         ) : (
           <Animated.View entering={FadeIn.duration(260)} style={styles.header}>
             <Artwork track={track} size={60} radius={12} shadow />

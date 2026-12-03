@@ -103,7 +103,7 @@ check() {
 # Tap "Wait" on an "isn't responding" dialog if one is showing anyway.
 dismiss_anr() {
   local xml xy
-  adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 0
+  adb shell rm -f /sdcard/lyrix-ui.xml; adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 0
   xml=$(adb exec-out cat /sdcard/lyrix-ui.xml 2> /dev/null)
   [[ "$xml" == *"isn't responding"* ]] || return 0
   xy=$(echo "$xml" | grep -oE '<node [^>]*text="Wait"[^>]*>' | head -1 |
@@ -129,14 +129,14 @@ open_url() {
 
 # Every text and content description on screen (WebView content included), one per line.
 screen_text() {
-  adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 0
+  adb shell rm -f /sdcard/lyrix-ui.xml; adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 0
   adb exec-out cat /sdcard/lyrix-ui.xml 2> /dev/null | grep -oE '(text|content-desc)="[^"]+"' | sed -E 's/^(text|content-desc)="(.*)"$/\2/' | awk 'NF' | head -80
 }
 
 # Bounds centre of the first view whose testID (exposed as resource-id) or
 # accessibility label matches; prints "x y" or nothing.
 find_view() {
-  adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 1
+  adb shell rm -f /sdcard/lyrix-ui.xml; adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 1
   adb exec-out cat /sdcard/lyrix-ui.xml 2> /dev/null |
     grep -oE "<node [^>]*(resource-id|content-desc)=\"$1[^>]*>" | head -1 |
     grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' |
@@ -217,20 +217,20 @@ open_url "lyrix://song?q=rick%20astley%20never%20gonna%20give%20you%20up&youtube
 sleep 25
 check "full song"
 shot 10-full-song
+# Lyrix logs each YouTube player event ("[youtube] <id> state state=1" = playing).
+# (The UI dump can't help here: uiautomator never sees an idle UI while a video plays.)
 full_song_state() {
-  local text
-  text=$(screen_text)
-  echo "--- on screen:"
-  echo "$text" | head -60
-  if [ -z "$(find_view 'youtube-player')" ]; then
-    echo "::warning::the YouTube player is not on screen"
-  elif echo "$text" | grep -qiE 'error 15[23]|configuration error|unavailable|not available'; then
-    echo "::warning::YouTube's player shows an error (see the text above and the screenshot)"
-  elif echo "$text" | grep -qx 'Pause'; then
-    echo "ok: the full song is playing (the lyrics follow YouTube's player)"
+  local events
+  events=$(grep -E 'ReactNativeJS.*\[youtube\] dQw4w9WgXcQ' "$OUT/logcat-all.txt" || true)
+  if [[ "$events" == *"code="* ]]; then
+    echo "::warning::YouTube's player reported an error: $(echo "$events" | grep 'code=' | tail -1)"
+  elif [[ "$events" == *"state=1"* ]]; then
+    echo "ok: the full song is playing in YouTube's player (the lyrics follow it)"
     return 0
+  elif [[ "$events" == *"ready"* ]]; then
+    echo "YouTube's player is ready but not playing yet"
   else
-    echo "the full song is not playing yet"
+    echo "no YouTube player events yet"
   fi
   return 1
 }
@@ -244,6 +244,9 @@ else
   sleep 10
   shot 11-full-song-later
 fi
+echo "--- the WebView in the view hierarchy (class, flags, bounds)"
+adb shell dumpsys activity top 2> /dev/null | grep -E 'WebView|RNCWebView' | head -10 || true
+adb shell dumpsys webviewupdate 2> /dev/null | grep -E 'Current WebView package|versionName' | head -3 || true
 echo "--- YouTube player events and WebView console"
 grep -E 'ReactNativeJS.*\[youtube\]|chromium.*CONSOLE|cr_media|MediaCodec.*(error|Error)' "$OUT/logcat-all.txt" | tail -40 || true
 adb shell input keyevent KEYCODE_BACK

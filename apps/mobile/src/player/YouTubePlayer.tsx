@@ -14,7 +14,7 @@
  */
 import * as Application from 'expo-application';
 import { useEffect, useRef } from 'react';
-import { AppState, Linking, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, Linking, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { player, type VideoBridge } from './controller';
@@ -185,6 +185,12 @@ export function YouTubePlayer({ videoId, style }: { videoId: string; style?: Sty
 }
 
 const styles = StyleSheet.create({
-  frame: { minWidth: MIN_PLAYER_SIZE, minHeight: MIN_PLAYER_SIZE, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000' },
+  // Rounded clipping around a WebView can leave it blank on Android: square corners there.
+  frame: {
+    minWidth: MIN_PLAYER_SIZE,
+    minHeight: MIN_PLAYER_SIZE,
+    backgroundColor: '#000',
+    ...(Platform.OS === 'ios' ? { borderRadius: 16, overflow: 'hidden' as const } : null),
+  },
   web: { flex: 1, backgroundColor: '#000' },
 });
