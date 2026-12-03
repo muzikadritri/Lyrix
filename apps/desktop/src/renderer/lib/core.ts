@@ -1,4 +1,13 @@
-import { HttpError, isAbortError, LyrixCore, NetworkError, type HttpClient, type KeyValueStorage, type Track } from '@lyrix/shared';
+import {
+  BUILT_IN_YOUTUBE_API_KEY,
+  HttpError,
+  isAbortError,
+  LyrixCore,
+  NetworkError,
+  type HttpClient,
+  type KeyValueStorage,
+  type Track,
+} from '@lyrix/shared';
 import { bridge } from './bridge';
 
 /** Persists through the Rust backend into %APPDATA%\app.lyrix.desktop\storage\*.json. */
@@ -39,6 +48,7 @@ export const core = new LyrixCore({
   storage,
   http,
   defaultSettings: { windowMaterial: 'mica', minimizeToTray: false, syncServerUrl: __DEFAULT_SYNC_URL__ },
+  builtInYouTubeApiKey: BUILT_IN_YOUTUBE_API_KEY,
 });
 
 /** User-facing message for a failed request. */

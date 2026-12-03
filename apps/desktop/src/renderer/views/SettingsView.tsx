@@ -108,19 +108,22 @@ function YouTubeKeyField() {
     }
   };
 
+  const builtIn = core.builtInYouTubeKey.length > 0;
+  const description = saved
+    ? 'Saved on this PC only. Lyrix uses it to find the official video for each song.'
+    : builtIn
+      ? 'Optional. Full songs already work with Lyrix’s built-in key, which everyone shares. Your own free key gives you your own daily quota.'
+      : 'Needed to find songs automatically. Pasting a YouTube link always works without one.';
+
   return (
     <>
-      <Row
-        title="YouTube API key"
-        description={saved ? 'Saved on this PC only. Lyrix uses it to find the official video for each song.' : 'Needed to find songs automatically. Pasting a YouTube link always works without one.'}
-        testId="setting-youtube-key"
-      >
+      <Row title="YouTube API key" description={description} testId="setting-youtube-key">
         <div className="key-field">
           <span className="field-control">
             <input
               type={show ? 'text' : 'password'}
               value={saved}
-              placeholder="Paste your key"
+              placeholder={builtIn ? 'Built-in key in use' : 'Paste your key'}
               spellCheck={false}
               autoComplete="off"
               aria-label="YouTube API key"
@@ -146,7 +149,7 @@ function YouTubeKeyField() {
         </div>
       )}
       <div className="key-steps" data-testid="youtube-key-steps">
-        <p className="key-steps-title">Get a free key in about two minutes</p>
+        <p className="key-steps-title">{builtIn ? 'Your own free key (optional), in about two minutes' : 'Get a free key in about two minutes'}</p>
         <ol>
           {KEY_STEPS.map((step, i) => (
             <li key={i}>

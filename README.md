@@ -27,8 +27,8 @@ Glass on iOS and Material 3 on Android.
 - **Time-synced lyrics** (LRCLIB): karaoke-style highlighting, smooth auto-scroll,
   tap or click a line to jump, ±offset, three text sizes, and plain-text fallback.
 - **Full songs, free**: the whole song plays in YouTube's official player with the lyrics
-  in sync (Windows, iPhone, Android), using a free YouTube API key or a pasted
-  YouTube / YouTube Music link. See [docs/FULL-SONGS.md](docs/FULL-SONGS.md).
+  in sync (Windows, iPhone, Android). It works out of the box with Lyrix's built-in
+  YouTube API key; your own free key or a pasted YouTube / YouTube Music link works too. See [docs/FULL-SONGS.md](docs/FULL-SONGS.md).
 - **Spotify & co. on Windows**: play music in Spotify (free or Premium), YouTube Music in
   the browser or most other players, and Lyrix shows the synced lyrics for what's playing.
 - **Open in** Spotify, YouTube Music, YouTube or Apple Music from any song.

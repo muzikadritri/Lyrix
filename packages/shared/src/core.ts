@@ -35,6 +35,8 @@ export interface LyrixCoreOptions {
   fetchImpl?: typeof fetch;
   /** Platform defaults layered under persisted settings. */
   defaultSettings?: Partial<Settings>;
+  /** YouTube key used when the user hasn't saved their own (apps pass `BUILT_IN_YOUTUBE_API_KEY`). */
+  builtInYouTubeApiKey?: string;
 }
 
 /**
@@ -70,9 +72,14 @@ export class LyrixCore {
     });
     this.youtube = new YouTubeApi({
       http: options.http,
-      getApiKey: () => this.settings.getState().youtubeApiKey,
+      getApiKey: () => this.settings.getState().youtubeApiKey.trim() || this.builtInYouTubeKey,
       getCountry: () => this.settings.getState().country,
     });
+  }
+
+  /** The shipped key ('' when this build has none). The user's own key always wins. */
+  get builtInYouTubeKey(): string {
+    return this.options.builtInYouTubeApiKey?.trim() ?? '';
   }
 
   /** Load persisted state and start background sync. Idempotent. */

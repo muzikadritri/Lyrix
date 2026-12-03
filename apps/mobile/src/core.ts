@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createFetchHttpClient, LyrixCore, USER_AGENT, type HttpClient, type KeyValueStorage } from '@lyrix/shared';
+import { BUILT_IN_YOUTUBE_API_KEY, createFetchHttpClient, LyrixCore, USER_AGENT, type HttpClient, type KeyValueStorage } from '@lyrix/shared';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -42,6 +42,7 @@ export const core = new LyrixCore({
     syncServerUrl: DEFAULT_SYNC_URL,
     country: 'US',
   },
+  builtInYouTubeApiKey: BUILT_IN_YOUTUBE_API_KEY,
 });
 
 /** Small persisted list of recent search queries (device-local, not synced). */

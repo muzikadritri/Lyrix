@@ -232,6 +232,28 @@ describe('LyrixCore full songs', () => {
     core.dispose();
   });
 
+  it('uses the built-in key when the user has none; the user’s own key wins', async () => {
+    const make = (own: string, builtIn?: string) =>
+      new LyrixCore({ storage: memoryStorage(), http: createFixtureHttpClient(0), defaultSettings: { youtubeApiKey: own }, builtInYouTubeApiKey: builtIn });
+
+    const shipped = make('', FIXTURE_YOUTUBE_KEYS.valid);
+    await shipped.init();
+    expect(shipped.youtube.hasKey).toBe(true);
+    expect((await shipped.findYouTubeVideo(track))?.videoId).toMatch(/^LyrixTopic/);
+    shipped.dispose();
+
+    const own = make(FIXTURE_YOUTUBE_KEYS.valid, FIXTURE_YOUTUBE_KEYS.quota);
+    await own.init();
+    expect((await own.findYouTubeVideo(track))?.videoId).toMatch(/^LyrixTopic/);
+    own.dispose();
+
+    const none = make('');
+    await none.init();
+    expect(none.youtube.hasKey).toBe(false);
+    await expect(none.findYouTubeVideo(track)).rejects.toMatchObject({ code: 'no_key' });
+    none.dispose();
+  });
+
   it('remembers "not found" too, so quota is not wasted', async () => {
     const { core, http } = await makeCore();
     const unknown: Track = { ...track, id: 'itunes:404', title: 'Nothing Like This', artist: 'Nobody' };

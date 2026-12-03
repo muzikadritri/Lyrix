@@ -54,6 +54,7 @@ function FullSongsSettings() {
   const settings = useSettings();
   const [check, setCheck] = useState<KeyCheck>({ state: 'idle' });
   const hasKey = settings.youtubeApiKey.trim().length > 0;
+  const builtIn = core.builtInYouTubeKey.length > 0;
 
   const test = async (key: string) => {
     setCheck({ state: 'testing' });
@@ -84,13 +85,19 @@ function FullSongsSettings() {
         ? check.message
         : hasKey
           ? 'Saved on this phone only'
-          : 'Free from Google · no credit card';
+          : builtIn
+            ? 'Optional · your own daily quota'
+            : 'Free from Google · no credit card';
 
   return (
     <>
       <GroupedSection
         title="Full Songs"
-        footer="Plays the whole song in YouTube’s official player, with the lyrics in sync. A free key covers about 100 new songs a day; songs you’ve played before don’t count. Without a key, paste a YouTube link from a song’s ⋯ menu."
+        footer={
+          builtIn
+            ? 'Plays the whole song in YouTube’s official player, with the lyrics in sync. It works out of the box with Lyrix’s built-in key, which everyone shares. Your own free key gives you about 100 new songs a day for yourself; songs you’ve played before don’t count.'
+            : 'Plays the whole song in YouTube’s official player, with the lyrics in sync. A free key covers about 100 new songs a day; songs you’ve played before don’t count. Without a key, paste a YouTube link from a song’s ⋯ menu.'
+        }
       >
         <SwitchRow
           icon="play"
@@ -106,7 +113,7 @@ function FullSongsSettings() {
           iconColor="#FF9F0A"
           title="YouTube API Key"
           subtitle={keySubtitle}
-          value={hasKey ? maskKey(settings.youtubeApiKey) : 'Not set'}
+          value={hasKey ? maskKey(settings.youtubeApiKey) : builtIn ? 'Built-in' : 'Not set'}
           chevron
           onPress={editKey}
           testID="youtube-key"
@@ -137,7 +144,9 @@ function FullSongsSettings() {
             onPress={() =>
               confirmAction({
                 title: 'Remove the YouTube key?',
-                message: 'Songs play as previews and sing-along again. Pasted YouTube links keep working.',
+                message: builtIn
+                  ? 'Lyrix uses its built-in key again, shared with everyone.'
+                  : 'Songs play as previews and sing-along again. Pasted YouTube links keep working.',
                 confirmLabel: 'Remove',
                 destructive: true,
                 onConfirm: () => {

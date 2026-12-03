@@ -4,8 +4,9 @@
  * Lyrix never downloads or extracts audio. Songs play in the official
  * YouTube IFrame player (ads included, as YouTube requires), and the player's
  * clock drives the synced lyrics. This module finds the best video for a
- * track with the YouTube Data API v3. The user supplies a free API key
- * (Google Cloud, no billing). Matches are cached, so each song is searched
+ * track with the YouTube Data API v3. The apps ship a built-in API key, so
+ * full songs work out of the box; a user's own free key (Google Cloud, no
+ * billing) takes its place. Matches are cached, so each song is searched
  * only once.
  */
 import { type HttpClient, createFetchHttpClient } from './http';
@@ -13,6 +14,14 @@ import { cleanArtist, cleanTitle, normalizeText } from './music';
 import type { Track } from './types';
 
 export const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
+
+/**
+ * The key every install uses when the user hasn't entered their own.
+ * It ships inside the apps, so it is public: keep it restricted to the
+ * YouTube Data API v3 in Google Cloud, with no billing account. All users
+ * share its daily quota (10,000 units, about 100 new song searches).
+ */
+export const BUILT_IN_YOUTUBE_API_KEY = 'AIzaSyA1aD3oAHbFH_0gKE6V4ugrz5vGeZon6ow';
 
 export interface YouTubeVideo {
   /** 11-character video id. */

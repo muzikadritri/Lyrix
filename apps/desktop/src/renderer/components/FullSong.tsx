@@ -134,7 +134,7 @@ export function FullSongMenuItems({ track, close, compact }: { track: Track; clo
   const current = useStore(player.store, (s) => s.track?.id === track.id && s.mode !== 'follow');
   const mode = useStore(player.store, (s) => s.mode);
   const status = useStore(player.store, (s) => s.videoStatus);
-  const hasKey = useStore(core.settings, (s) => s.youtubeApiKey.trim().length > 0);
+  const hasKey = useStore(core.settings, (s) => s.youtubeApiKey.trim().length > 0) || core.builtInYouTubeKey.length > 0;
   const openIn = useStore(core.settings, (s) => s.openIn);
   const [more, setMore] = useState(false);
   if (track.source === 'local' || track.source === 'external') {

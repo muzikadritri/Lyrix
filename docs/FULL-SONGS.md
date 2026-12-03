@@ -5,7 +5,7 @@ uses only the services' official players, so nothing is downloaded or copied.
 
 | What | Where | Needs |
 | --- | --- | --- |
-| **Full songs via YouTube / YouTube Music** in Lyrix | Windows, iPhone, Android | A free YouTube API key (5 minutes, no credit card) |
+| **Full songs via YouTube / YouTube Music** in Lyrix | Windows, iPhone, Android | Nothing (Lyrix's built-in key). Optional: your own free YouTube API key |
 | **Spotify (free or Premium): lyrics for what Spotify plays** | Windows | Nothing. Just play music in Spotify |
 | YouTube Music, YouTube or any other player in a browser: lyrics for what's playing | Windows | Nothing |
 | **Open in Spotify / YouTube Music / Apple Music** | All | Nothing |
@@ -32,7 +32,16 @@ If Lyrix picks the wrong video, use **Find another video** or **Use a YouTube
 link…** in the song's menu (on the phone: the **⋯** button in the lyrics).
 **Sing Along Instead** switches back to the sing-along timer for that song.
 
-### Get your free YouTube API key (one time, about 5 minutes)
+### The built-in key
+
+Lyrix ships with a YouTube API key, so full songs work right after installing.
+Everyone who uses Lyrix shares that key's daily quota (about 100 new song
+searches a day in total). When it runs out, Lyrix falls back to previews and
+sing-along until midnight Pacific time. If that happens often, add your own free
+key below: it takes the built-in key's place on your device and gives you a
+quota of your own.
+
+### Get your own free YouTube API key (optional, about 5 minutes)
 
 1. Open <https://console.cloud.google.com/> and sign in with any Google account.
    No billing account or credit card is needed.
