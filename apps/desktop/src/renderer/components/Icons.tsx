@@ -34,6 +34,7 @@ export {
   LogOut,
   Maximize2,
   MicVocal,
+  Minimize2,
   Minus,
   Monitor,
   MonitorPlay,

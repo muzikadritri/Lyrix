@@ -19,6 +19,8 @@ import {
   Captions,
   Copy,
   FileMusic,
+  Maximize2,
+  Minimize2,
   Minus,
   MicVocal,
   Play,
@@ -394,21 +396,49 @@ function MoreLyricsMenu({ track }: { track: Track }) {
 
 /* ----------------------------------- View --------------------------------- */
 
+const KARAOKE_LAYOUT_KEY = 'lyrix.karaoke-layout';
+
+/**
+ * Karaoke view while a full song plays: the lyrics get the screen and the
+ * YouTube player sits small (its 200 px minimum) in the bottom-right corner.
+ * On by default; the choice is remembered on this PC.
+ */
+function useKaraokeLayout(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(KARAOKE_LAYOUT_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const set = useCallback((next: boolean) => {
+    setOn(next);
+    try {
+      localStorage.setItem(KARAOKE_LAYOUT_KEY, next ? 'on' : 'off');
+    } catch {
+      // not remembered, still switched
+    }
+  }, []);
+  return [on, set];
+}
+
 export function LyricsView() {
   const track = useStore(player.store, (s) => s.track);
   const mode = useStore(player.store, (s) => s.mode);
   const lyrics = useStore(player.store, (s) => s.lyrics);
   const app = useStore(player.store, (s) => s.external?.app);
   const canNext = useStore(player.store, (s) => s.mode === 'follow' || (s.index >= 0 && s.index < s.queue.length - 1));
+  const [karaokeLayout, setKaraokeLayout] = useKaraokeLayout();
   if (!track) return null;
   const video = mode === 'youtube';
+  const karaoke = video && karaokeLayout;
   const follow = mode === 'follow';
   const [a, b] = gradientFor(`${track.album ?? track.title}${track.artist}`);
   const meta = [track.album, track.releaseYear].filter(Boolean).join(' · ');
 
   return (
     <motion.section
-      className={`lyrics-view ${video ? 'has-video' : ''}`}
+      className={`lyrics-view ${video ? 'has-video' : ''} ${karaoke ? 'is-karaoke' : ''}`}
       data-testid="lyrics-view"
       data-source={sourceAttr(mode)}
       initial={{ opacity: 0, y: 36, scale: 0.985 }}
@@ -424,8 +454,9 @@ export function LyricsView() {
       <div className="lv-layout">
         <div className="lv-side">
           {video ? (
-            // The YouTube player (see VideoHost) is laid over this slot.
-            <div className="lv-video" data-video-slot data-testid="video-slot" />
+            // The YouTube player (see VideoHost) is laid over this slot. In the
+            // karaoke view the slot comes last instead (bottom-right corner).
+            !karaoke && <div className="lv-video" data-video-slot data-testid="video-slot" />
           ) : (
             <motion.div key={track.id} className="lv-art" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 24 }}>
               <Artwork track={track} size="100%" radius="var(--radius-artwork-large)" eager />
@@ -457,6 +488,16 @@ export function LyricsView() {
             <FavoriteButton track={track} tone="onMedia" />
             <AddToPlaylistButton track={track} tone="onMedia" />
             <MoreLyricsMenu track={track} />
+            {video && (
+              <IconButton
+                tone="onMedia"
+                label={karaoke ? 'Bigger video' : 'Karaoke view: big lyrics, small video'}
+                onClick={() => setKaraokeLayout(!karaoke)}
+                data-testid="karaoke-layout"
+              >
+                {karaoke ? <Maximize2 size={18} /> : <Minimize2 size={18} />}
+              </IconButton>
+            )}
             <OffsetControl />
           </div>
 
@@ -499,6 +540,8 @@ export function LyricsView() {
               </p>
             )}
           </div>
+
+          {karaoke && <div className="lv-video is-small" data-video-slot data-testid="video-slot" />}
         </div>
 
         <div className="lv-lyrics">
