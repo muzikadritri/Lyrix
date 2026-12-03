@@ -1,9 +1,9 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider as NavigationThemeProvider, type Href } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, Settings } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ActionSheetHost } from '../src/components/ActionSheet';
 import { loadIconFonts } from '../src/components/Icon';
@@ -86,6 +86,22 @@ function AppStack() {
   );
 }
 
+/**
+ * iOS launch argument `-LyrixOpenRoute <path>` (e.g. `/search`): opens that
+ * screen at start-up. Only developer tools can pass launch arguments (Xcode,
+ * `xcrun simctl launch`); CI uses it because iOS asks "Open in Lyrix?" before
+ * following a lyrix:// link from simctl.
+ */
+function launchRoute(): string | null {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const route = Settings.get('LyrixOpenRoute');
+    return typeof route === 'string' && route.startsWith('/') ? route : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   const settings = useSettings();
@@ -107,6 +123,14 @@ export default function RootLayout() {
     });
     return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const route = launchRoute();
+    if (!route) return;
+    const id = setTimeout(() => router.push(route as Href), 400);
+    return () => clearTimeout(id);
+  }, [ready]);
 
   if (!ready) return null;
 

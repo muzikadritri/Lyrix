@@ -117,8 +117,10 @@ try {
   }
   if (!page) throw new Error('no app page found');
   console.log('attached to', page.url());
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(String(e)));
+  // YouTube's own frames log errors of their own during the real-player probe.
+  let probing = false;
+  page.on('console', (m) => m.type() === 'error' && !probing && errors.push(m.text()));
+  page.on('pageerror', (e) => !probing && errors.push(String(e)));
 
   // CI artifacts can't always be downloaded, but job logs can be read: each
   // screenshot is also printed as a small JPEG in base64 inside a log group.
@@ -246,6 +248,75 @@ try {
     if (!(later > first)) throw new Error(`followed lyrics did not advance (${first} → ${later})`);
     await shot('08-follow-spotify');
   });
+
+  // Informational (needs the network, never fails the build): does YouTube's
+  // real player load and play from this window's origin? YouTube refuses
+  // embeds without a client identity (HTTP Referer) with error 153.
+  // Built like YouTubeIframePlayer: our own <iframe> with the referrer policy.
+  probing = true;
+  try {
+    const probe = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const events = [];
+          const box = document.createElement('div');
+          box.style.cssText = 'position:fixed;right:16px;bottom:96px;width:356px;height:200px;z-index:2147483647;background:#000';
+          const iframe = document.createElement('iframe');
+          const q = new URLSearchParams({ enablejsapi: '1', playsinline: '1', rel: '0', iv_load_policy: '3', fs: '0', origin: location.origin, autoplay: '1', mute: '1' });
+          iframe.src = `https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?${q}`;
+          iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+          iframe.allow = 'autoplay; encrypted-media';
+          iframe.style.cssText = 'width:100%;height:100%;border:0';
+          box.appendChild(iframe);
+          document.body.appendChild(box);
+          const finish = (r) => resolve({ ...r, events, origin: location.origin });
+          const timer = setTimeout(() => finish({ result: 'timeout' }), 45_000);
+          const attach = () => {
+            const p = new window.YT.Player(iframe, {
+              events: {
+                onReady: () => {
+                  events.push('ready');
+                  p.mute();
+                  p.playVideo();
+                },
+                onStateChange: (e) => {
+                  events.push(`state ${e.data}`);
+                  if (e.data === 1)
+                    setTimeout(() => {
+                      clearTimeout(timer);
+                      finish({ result: 'playing', seconds: p.getCurrentTime() });
+                    }, 4000);
+                },
+                onError: (e) => {
+                  clearTimeout(timer);
+                  finish({ result: 'error', code: e.data });
+                },
+              },
+            });
+          };
+          if (window.YT?.Player) attach();
+          else {
+            const prev = window.onYouTubeIframeAPIReady;
+            window.onYouTubeIframeAPIReady = () => {
+              prev?.();
+              attach();
+            };
+            const s = document.createElement('script');
+            s.src = 'https://www.youtube.com/iframe_api';
+            s.onerror = () => {
+              clearTimeout(timer);
+              finish({ result: 'iframe_api failed to load' });
+            };
+            document.head.appendChild(s);
+          }
+        }),
+    );
+    console.log('real YouTube player from', probe.origin, '→', JSON.stringify(probe));
+    if (probe.result !== 'playing') console.log(`::warning::Real YouTube player: ${probe.result}${probe.code ? ` (error ${probe.code})` : ''}`);
+    await shot('09-real-youtube');
+  } catch (err) {
+    console.log('::warning::Real YouTube probe failed:', err?.message ?? err);
+  }
 } catch (err) {
   console.error(err);
   failed = true;

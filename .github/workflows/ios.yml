@@ -74,28 +74,31 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl ui "$DEVICE" appearance dark
           xcrun simctl install "$DEVICE" build/sim/Build/Products/Release-iphonesimulator/Lyrix.app
+          # iOS asks "Open in Lyrix?" before following a lyrix:// link from simctl, so
+          # each screen is opened by relaunching with the -LyrixOpenRoute argument.
+          open_route() {
+            xcrun simctl terminate "$DEVICE" app.lyrix.mobile 2>/dev/null || true
+            xcrun simctl launch "$DEVICE" app.lyrix.mobile -LyrixOpenRoute "$1"
+          }
           xcrun simctl launch "$DEVICE" app.lyrix.mobile
           sleep 15
           mkdir -p ../screenshots-ci
           xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/home.png
-          xcrun simctl openurl "$DEVICE" "lyrix://search" || true
-          sleep 5
-          xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/search.png
-          for route in library settings; do
-            xcrun simctl openurl "$DEVICE" "lyrix://$route" || true
-            sleep 4
+          for route in search library settings; do
+            open_route "/$route"
+            sleep 9
             xcrun simctl io "$DEVICE" screenshot "../screenshots-ci/$route.png"
           done
-          # Full song: YouTube's real player through the deep link (no API key needed).
-          # Two shots 10 s apart show whether it plays (or YouTube's error, e.g. 153).
-          xcrun simctl openurl "$DEVICE" "lyrix://song?q=rick%20astley%20never%20gonna%20give%20you%20up&youtube=dQw4w9WgXcQ" || true
+          # Full song: YouTube's real player (no API key needed with a link).
+          # Two shots 10 s apart show whether it plays, or YouTube's error (e.g. 153).
+          open_route "/song?q=rick%20astley%20never%20gonna%20give%20you%20up&youtube=dQw4w9WgXcQ"
           sleep 25
           xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/full-song.png
           sleep 10
           xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/full-song-later.png
           xcrun simctl ui "$DEVICE" appearance light
-          xcrun simctl openurl "$DEVICE" "lyrix://" || true
-          sleep 4
+          open_route "/"
+          sleep 9
           xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/home-light.png
           if xcrun simctl spawn "$DEVICE" launchctl list | grep -q app.lyrix.mobile; then
             echo "Lyrix is running"
