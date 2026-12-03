@@ -4,6 +4,7 @@ import { createFixtureHttpClient, FIXTURE_YOUTUBE_KEYS } from '../src/fixtures';
 import type { HttpClient } from '../src/http';
 import { normalizeText } from '../src/music';
 import {
+  musicHint,
   nowPlayingPosition,
   normalizeNowPlaying,
   pickTrackForNowPlaying,
@@ -342,6 +343,22 @@ describe('now playing (Spotify, browsers)', () => {
     const unknown = await core.resolveNowPlaying({ ...base, title: 'Unreleased Demo', artist: 'Garage Band' });
     expect(unknown.source).toBe('external');
     core.dispose();
+  });
+});
+
+describe('musicHint', () => {
+  const np = { app: 'Firefox', appId: '308046B0AF4A39CB', album: undefined as string | undefined, durationMs: 200_000 as number | undefined };
+  it('follows music apps and anything with an album', () => {
+    expect(musicHint({ ...np, app: 'Spotify', appId: 'Spotify.exe' })).toBe(true);
+    expect(musicHint({ ...np, album: 'Lights Over Water' })).toBe(true);
+  });
+  it('skips anything longer than a song (a vlog, a podcast)', () => {
+    expect(musicHint({ ...np, durationMs: 53 * 60_000 + 22_000 })).toBe(false);
+    expect(musicHint({ ...np, app: 'Spotify', appId: 'Spotify.exe', durationMs: 90 * 60_000 })).toBe(false);
+  });
+  it('leaves a short browser video to the catalog', () => {
+    expect(musicHint(np)).toBeUndefined();
+    expect(musicHint({ ...np, durationMs: undefined })).toBeUndefined();
   });
 });
 

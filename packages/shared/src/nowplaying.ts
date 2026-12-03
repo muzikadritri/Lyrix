@@ -27,6 +27,24 @@ export interface NowPlaying {
   artworkUrl?: string;
 }
 
+/** Apps that play music (and the YouTube Music web app). */
+const MUSIC_APPS = /spotify|zunemusic|applemusic|itunes|tidal|deezer|amazon ?music|qobuz|soundcloud|foobar|musicbee|aimp|winamp|youtube music|cinhimbnkkaeohfgghhklpknlkffjgod/i;
+/** Longer than this it's a video, a podcast or a mix, not a song. */
+export const LONGEST_SONG_MS = 15 * 60_000;
+
+/**
+ * Whether what another app plays is a song worth following:
+ * `true` (a music app, or the app names an album), `false` (too long for a
+ * song: a video, a podcast), or `undefined` when only a catalog match can
+ * tell (a browser tab: a music video, or any other video).
+ */
+export function musicHint(np: Pick<NowPlaying, 'app' | 'appId' | 'album' | 'durationMs'>): boolean | undefined {
+  if (np.durationMs && np.durationMs > LONGEST_SONG_MS) return false;
+  if (MUSIC_APPS.test(np.appId) || MUSIC_APPS.test(np.app)) return true;
+  if (np.album?.trim()) return true;
+  return undefined;
+}
+
 /** Current position, extrapolated from the last sample while playing. */
 export function nowPlayingPosition(np: NowPlaying, now = Date.now()): number {
   const pos = np.playing ? np.positionMs + Math.max(0, now - np.sampledAt) : np.positionMs;
