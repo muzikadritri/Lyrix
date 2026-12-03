@@ -193,8 +193,9 @@ signed an APK: `apksigner verify --print-certs Lyrix.apk` (in the SDK's
    and build caches, producing one universal **`Lyrix.apk`** (arm64-v8a,
    armeabi-v7a, x86_64; Hermes; R8-minified), signed as described in section 3
 3. a smoke test on an **Android 14 emulator**: install, launch, open search, a song's
-   lyrics, the library, settings and the account screen through deep links and taps,
-   in dark and light mode. The job fails if Lyrix crashes or its process dies, and
+   lyrics, a full song in YouTube's real player (through a `lyrix://song` link), the
+   library, settings and the account screen through deep links and taps, in dark and
+   light mode. The job fails if Lyrix crashes or its process dies, and
    prints the relevant logcat lines (`scripts/android-smoke-test.sh`)
 
 Artifacts: **`Lyrix-apk`** (`Lyrix.apk` plus its SHA-256) and

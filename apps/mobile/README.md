@@ -57,8 +57,9 @@ Without EAS: `npx expo prebuild --platform android --clean`, then `cd android &&
 - Native large-title headers, a native search bar, a form-sheet account screen, SF Symbols, iOS action sheets and alerts.
 - Haptics for selection, toggles, favorites and errors (can be turned off in Settings).
 - Safe areas throughout; light, dark or system appearance.
+- **Full songs** play in YouTube's official player above the lyrics (`src/player/YouTubePlayer.tsx`, a WebView loaded with the app ID as its base URL so YouTube gets the client identity it requires). Set a free key under **Settings → Full Songs**, or use **⋯ → Use a YouTube Link…** without one. See [docs/FULL-SONGS.md](../../docs/FULL-SONGS.md).
 - Lyrics follow a sing-along clock, or the real audio when you open a file under **Settings → Play an Audio File**. Background audio and lock-screen controls work for local files. 30-second previews play when the catalog has one.
-- Deep links: `lyrix://search`, `lyrix://library`, `lyrix://settings`, `lyrix://player`.
+- Deep links: `lyrix://search`, `lyrix://library`, `lyrix://settings`, `lyrix://player`, and `lyrix://song?q=<artist and title>&youtube=<link>` (opens a song; with `youtube` it plays that video in full). On iOS, `xcrun simctl launch … -LyrixOpenRoute /search` opens a screen at start-up without the "Open in Lyrix?" prompt (used by CI).
 
 ## Android (Material 3)
 
