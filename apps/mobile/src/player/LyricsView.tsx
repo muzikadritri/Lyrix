@@ -1,5 +1,5 @@
-import { findActiveLine, immersive, isGapLine, lineProgress, lyricSizes, motion, type LyricLine, type LyricSize } from '@lyrix/shared';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { findActiveLine, immersive, isGapLine, karaokeProgress, karaokeTimeline, lyricSizes, motion, type LyricLine, type LyricSize } from '@lyrix/shared';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -33,9 +33,15 @@ interface Row {
   y: number;
   width: number;
   height: number;
+  /** Characters of the line's text on this row. */
+  chars: number;
 }
 
-/** One clipped row of the karaoke overlay: fills left→right as the line is sung. */
+/**
+ * One clipped row of the karaoke overlay: fills left→right as the line is sung.
+ * `progress` is the share of the line's characters sung (word by word), so
+ * the fill reaches each word on this row when that word is sung.
+ */
 function KaraokeRow({
   row,
   before,
@@ -54,8 +60,8 @@ function KaraokeRow({
   width: number;
 }) {
   const style = useAnimatedStyle(() => {
-    const filled = progress.value * total - before;
-    return { width: Math.max(0, Math.min(row.width, filled)) };
+    const sung = (progress.value * total - before) / Math.max(1, row.chars);
+    return { width: Math.max(0, Math.min(1, sung)) * row.width };
   });
   return (
     <Animated.View style={[styles.karaokeRow, { left: row.x, top: row.y, height: row.height }, style]}>
@@ -128,7 +134,7 @@ const LyricLineView = memo(function LyricLineView({
   const metrics = lyricSizes[size];
   const textStyle = { fontSize: metrics.size, lineHeight: metrics.lineHeight, fontWeight: '800' as const, letterSpacing: -0.5 };
   const showKaraoke = karaoke && state === 'active' && rows !== null && rows.length > 0 && width > 0;
-  const total = rows ? rows.reduce((s, r) => s + r.width, 0) : 0;
+  const total = rows ? rows.reduce((s, r) => s + r.chars, 0) : 0;
   const gap = isGapLine(line);
 
   return (
@@ -150,7 +156,7 @@ const LyricLineView = memo(function LyricLineView({
             <Text
               style={[textStyle, { color: showKaraoke ? 'rgba(255,255,255,0.42)' : immersive.lyricActive }]}
               onTextLayout={(e: TextLayoutEvent) =>
-                setRows(e.nativeEvent.lines.map((l) => ({ x: l.x, y: l.y, width: l.width, height: l.height })))
+                setRows(e.nativeEvent.lines.map((l) => ({ x: l.x, y: l.y, width: l.width, height: l.height, chars: l.text.length })))
               }
             >
               {line.text}
@@ -160,7 +166,7 @@ const LyricLineView = memo(function LyricLineView({
                 <KaraokeRow
                   key={i}
                   row={row}
-                  before={rows!.slice(0, i).reduce((s, r) => s + r.width, 0)}
+                  before={rows!.slice(0, i).reduce((s, r) => s + r.chars, 0)}
                   total={total}
                   progress={progress}
                   text={line.text}
@@ -205,6 +211,9 @@ export function LyricsView({ lines, getTime, playing, durationMs, size, autoScro
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragging = useRef(false);
 
+  // Word-by-word karaoke timing, built once per lyrics.
+  const timeline = useMemo(() => karaokeTimeline(lines, durationMs), [lines, durationMs]);
+
   // Per-frame clock read: React only re-renders when the active line changes.
   useEffect(() => {
     let raf = 0;
@@ -215,12 +224,12 @@ export function LyricsView({ lines, getTime, playing, durationMs, size, autoScro
         activeRef.current = idx;
         setActive(idx);
       }
-      progress.value = lineProgress(lines, idx, t, durationMs);
+      progress.value = karaokeProgress(timeline, lines, idx, t, durationMs);
       raf = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [lines, getTime, durationMs, progress]);
+  }, [lines, timeline, getTime, durationMs, progress]);
 
   const scrollToLine = useCallback(
     (index: number, animated = true) => {

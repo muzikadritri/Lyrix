@@ -2,6 +2,7 @@ export * from './tokens';
 export * from './types';
 export * from './http';
 export * from './lrc';
+export * from './karaoke';
 export * from './music';
 export * from './library';
 export * from './store';

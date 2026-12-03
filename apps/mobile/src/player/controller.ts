@@ -83,6 +83,12 @@ function inferDuration(track: Track | null, lyrics: Lyrics | null): number {
   return last ? last.time + 8000 : 0;
 }
 
+/** When a YouTube report was taken: its own timestamp if plausible (within the last second), else now. */
+function sampledAt(at: number | undefined): number {
+  const now = Date.now();
+  return at !== undefined && Number.isFinite(at) && at <= now && now - at < 1000 ? at : now;
+}
+
 /**
  * Owns everything about "what is playing": the current track, its lyrics,
  * the sing-along clock, imported-file playback and 30-second previews.
@@ -100,6 +106,8 @@ export class PlayerController {
   private video: VideoBridge | null = null;
   /** Last position the YouTube player reported (interpolated while playing). */
   private videoClock = { timeMs: 0, sampledAt: 0, playing: false };
+  /** Last position handed out in YouTube mode (small steps back are held, see `position`). */
+  private lastVideoMs = 0;
   private videoDurationMs = 0;
   /** Whether the next YouTube player that mounts should start playing. */
   private videoAutoplay = false;
@@ -142,7 +150,11 @@ export class PlayerController {
     if (mode === 'local' && this.localPlayer) return (this.localPlayer.currentTime || 0) * 1000;
     if (mode === 'youtube') {
       const c = this.videoClock;
-      const t = c.playing ? c.timeMs + (Date.now() - c.sampledAt) : c.timeMs;
+      let t = c.playing ? c.timeMs + Math.min(1500, Date.now() - c.sampledAt) : c.timeMs;
+      // Between the player's reports the clock runs on its own; when a report
+      // lands slightly behind, hold instead of stepping back (no jitter). Seeks pass.
+      if (c.playing && t < this.lastVideoMs && this.lastVideoMs - t < 300) t = this.lastVideoMs;
+      this.lastVideoMs = t;
       return durationMs > 0 ? Math.min(t, durationMs) : t;
     }
     return this.clock.position();
@@ -310,6 +322,7 @@ export class PlayerController {
     }
     if (this.snapshot.mode === 'youtube') {
       this.videoClock = { ...this.videoClock, timeMs: clamped, sampledAt: Date.now() };
+      this.lastVideoMs = clamped;
       this.video?.seek(clamped);
       return;
     }
@@ -529,23 +542,28 @@ export class PlayerController {
     if (Math.abs(this.snapshot.durationMs - this.videoDurationMs) > 500) this.patch({ durationMs: this.videoDurationMs });
   }
 
-  onVideoTime(timeMs: number, playing: boolean, durationMs?: number): void {
+  /**
+   * `at` is when the player read its time (Date.now() inside the WebView, the
+   * same clock as here): using it instead of the arrival time takes the
+   * WebView→app message delay out of the lyrics.
+   */
+  onVideoTime(timeMs: number, playing: boolean, durationMs?: number, at?: number): void {
     if (!this.videoLive) return;
-    this.videoClock = { timeMs, sampledAt: Date.now(), playing };
+    this.videoClock = { timeMs, sampledAt: sampledAt(at), playing };
     if (durationMs && !this.videoDurationMs) this.onVideoReady(durationMs);
     if (this.snapshot.playing !== playing) this.patch({ playing });
   }
 
   /** YT.PlayerState: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued. */
-  onVideoState(state: number, timeMs: number, durationMs?: number): void {
+  onVideoState(state: number, timeMs: number, durationMs?: number, at?: number): void {
     if (!this.videoLive) return;
     if (state === 1 || state === 2 || state === 0) {
       const playing = state === 1;
       if (playing && this.snapshot.preview.playing) this.stopPreview();
-      this.onVideoTime(timeMs, playing, durationMs);
+      this.onVideoTime(timeMs, playing, durationMs, at);
     } else if (state === 3) {
       // Buffering: hold the lyrics where they are.
-      this.videoClock = { timeMs, sampledAt: Date.now(), playing: false };
+      this.videoClock = { timeMs, sampledAt: sampledAt(at), playing: false };
     }
   }
 

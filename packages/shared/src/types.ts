@@ -28,6 +28,20 @@ export interface LyricLine {
   /** Start time in ms from the beginning of the track. */
   time: number;
   text: string;
+  /**
+   * Word (or syllable) timing from enhanced LRC `<mm:ss.xx>` tags, in order.
+   * Each piece starts at `time` and covers `text` from `at` up to the next piece.
+   */
+  words?: LyricWord[];
+  /** When the last word ends, if the source marks it (enhanced LRC's closing tag). */
+  end?: number;
+}
+
+export interface LyricWord {
+  /** Start time in ms from the beginning of the track. */
+  time: number;
+  /** Index of the piece's first character in `LyricLine.text`. */
+  at: number;
 }
 
 export interface Lyrics {

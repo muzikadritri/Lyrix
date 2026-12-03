@@ -37,6 +37,8 @@ interface Message {
   code?: number;
   /** The video the message is about (stale messages from a previous video are dropped). */
   v?: string;
+  /** Date.now() in the WebView when the message was made (the same clock as the app's). */
+  at?: number;
 }
 
 export function playerHtml(videoId: string, startMs: number, autoplay: boolean): string {
@@ -52,7 +54,7 @@ export function playerHtml(videoId: string, startMs: number, autoplay: boolean):
 (function () {
   var cfg = ${config};
   var p = null;
-  function post(m) { m.v = cfg.videoId; if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m)); }
+  function post(m) { m.v = cfg.videoId; m.at = Date.now(); if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m)); }
   function now() { return p && p.getCurrentTime ? p.getCurrentTime() * 1000 : 0; }
   function playing() { return !!p && p.getPlayerState && p.getPlayerState() === 1; }
   function tick() { if (playing()) post({ type: 'time', t: now(), d: (p.getDuration() || 0) * 1000, playing: true }); }
@@ -140,10 +142,10 @@ export function YouTubePlayer({ videoId, style }: { videoId: string; style?: Sty
         player.onVideoReady(m.d ?? 0);
         break;
       case 'time':
-        player.onVideoTime(m.t ?? 0, m.playing ?? false, m.d);
+        player.onVideoTime(m.t ?? 0, m.playing ?? false, m.d, m.at);
         break;
       case 'state':
-        player.onVideoState(m.s ?? -1, m.t ?? 0, m.d);
+        player.onVideoState(m.s ?? -1, m.t ?? 0, m.d, m.at);
         break;
       case 'error':
         player.onVideoError(m.code ?? 0);

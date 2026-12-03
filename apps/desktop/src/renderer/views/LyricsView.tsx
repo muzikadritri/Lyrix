@@ -2,15 +2,16 @@ import {
   findActiveLine,
   gradientFor,
   isGapLine,
-  lineProgress,
+  karaokeTimeline,
   lyricSizes,
+  pieceFill,
   type LyricLine,
   type Settings,
   type Track,
 } from '@lyrix/shared';
 import { useStore } from '@lyrix/shared/react';
 import { motion } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Artwork } from '../components/Artwork';
 import { Button, IconButton } from '../components/Controls';
 import {
@@ -90,19 +91,30 @@ function SyncedLyrics({
   const scrollState = useRef({ raf: 0, programmatic: false });
   const firstScroll = useRef(true);
 
+  // Word-by-word karaoke timing, built once per lyrics.
+  const timeline = useMemo(() => karaokeTimeline(lines, durationMs), [lines, durationMs]);
+  /** Fill last written to each word of the active line (so a frame only touches what changed). */
+  const written = useRef<{ line: number; fills: string[] }>({ line: -1, fills: [] });
+
   useFrame(() => {
     const t = player.lyricTime();
     const idx = findActiveLine(lines, t);
     if (idx !== activeRef.current) {
-      const prevEl = lineEls.current[activeRef.current];
-      prevEl?.style.setProperty('--fill', '100%');
       activeRef.current = idx;
       setActive(idx);
     }
-    if (settings.karaokeFill && idx >= 0) {
-      const p = lineProgress(lines, idx, t, durationMs);
-      lineEls.current[idx]?.style.setProperty('--fill', `${(p * 100).toFixed(1)}%`);
-    }
+    const pieces = settings.karaokeFill && idx >= 0 ? timeline[idx] : null;
+    const words = pieces ? lineEls.current[idx]?.querySelectorAll<HTMLElement>('.lyric-word') : undefined;
+    if (!pieces || !words || words.length !== pieces.length) return;
+    if (written.current.line !== idx) written.current = { line: idx, fills: [] };
+    const { fills } = written.current;
+    pieces.forEach((piece, k) => {
+      const fill = `${(pieceFill(piece, t) * 100).toFixed(1)}%`;
+      if (fills[k] !== fill) {
+        fills[k] = fill;
+        words[k]!.style.setProperty('--word-fill', fill);
+      }
+    });
   }, aligned);
 
   const scrollToActive = useCallback(
@@ -189,7 +201,7 @@ function SyncedLyrics({
                   lineEls.current[i] = el;
                 }}
                 className={`lyric ${state} ${gap ? 'is-gap' : ''}`}
-                style={{ ['--dist' as string]: dist, ['--fill' as string]: i < active ? '100%' : '0%' }}
+                style={{ ['--dist' as string]: dist }}
                 onClick={seekable ? () => player.seekToLyric(line.time) : undefined}
                 data-testid="lyric-line"
                 data-active={i === active ? 'true' : undefined}
@@ -200,6 +212,14 @@ function SyncedLyrics({
                     <i />
                     <i />
                     <i />
+                  </span>
+                ) : settings.karaokeFill && timeline[i] ? (
+                  <span className="lyric-text">
+                    {timeline[i]!.map((piece) => (
+                      <span key={piece.from} className="lyric-word">
+                        {line.text.slice(piece.from, piece.to)}
+                      </span>
+                    ))}
                   </span>
                 ) : (
                   <span className="lyric-text">{line.text}</span>

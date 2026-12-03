@@ -2177,8 +2177,9 @@ img {
   white-space: pre-line;
   margin-bottom: 1.1em;
 }
-.lyrics-scroll.has-fill .lyric.is-active .lyric-text {
-  background: linear-gradient(90deg, #fff 0%, #fff var(--fill, 0%), rgba(255, 255, 255, 0.42) var(--fill, 0%));
+/* Karaoke: each word of the active line turns white as it is sung. */
+.lyrics-scroll.has-fill .lyric.is-active .lyric-word {
+  background: linear-gradient(90deg, #fff 0%, #fff var(--word-fill, 0%), rgba(255, 255, 255, 0.42) var(--word-fill, 0%));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

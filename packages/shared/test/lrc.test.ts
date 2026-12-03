@@ -27,12 +27,26 @@ describe('parseLrc', () => {
     expect(lines[0]!.time).toBe(1500);
   });
 
-  it('strips enhanced word timing tags and keeps blank gap lines', () => {
-    const { lines } = parseLrc('[00:01.00]<00:01.00>Hello <00:01.50>world\n[00:04.00]');
+  it('keeps enhanced word timing out of the text, as words, and keeps blank gap lines', () => {
+    const { lines } = parseLrc('[00:01.00]<00:01.00>Hello <00:01.50>world<00:02.20>\n[00:04.00]');
     expect(lines).toEqual([
-      { time: 1000, text: 'Hello world' },
+      {
+        time: 1000,
+        text: 'Hello world',
+        words: [
+          { time: 1000, at: 0 },
+          { time: 1500, at: 6 },
+        ],
+        end: 2200,
+      },
       { time: 4000, text: '' },
     ]);
+  });
+
+  it('keeps syllable pieces inside a word and moves word times with repeats and offsets', () => {
+    const { lines } = parseLrc('[offset:+100]\n[00:10.00][00:30.00]<00:10.00>Hel<00:10.30>lo  <00:10.60> there');
+    expect(lines[0]).toEqual({ time: 9900, text: 'Hello there', words: [{ time: 9900, at: 0 }, { time: 10200, at: 3 }, { time: 10500, at: 6 }] });
+    expect(lines[1]!.words!.map((w) => w.time)).toEqual([29900, 30200, 30500]);
   });
 
   it('handles CRLF and [mm:ss] without fraction', () => {

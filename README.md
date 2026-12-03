@@ -24,7 +24,7 @@ Glass on iOS and Material 3 on Android.
 ## Features
 
 - **Search** any song (iTunes Search API) and browse the **Top Songs** chart.
-- **Time-synced lyrics** (LRCLIB): karaoke-style highlighting, smooth auto-scroll,
+- **Time-synced lyrics** (LRCLIB): word-by-word karaoke fill, smooth auto-scroll,
   tap or click a line to jump, ±offset, three text sizes, and plain-text fallback.
 - **Full songs, free**: the whole song plays in YouTube's official player with the lyrics
   in sync (Windows, iPhone, Android). It works out of the box with Lyrix's built-in
