@@ -200,10 +200,18 @@ try {
       { timeout: 20_000 },
     );
     const first = await activeLine();
-    await page.waitForTimeout(9_000);
+    // Songs can open on an instrumental intro (Neon Harbor's first line is at
+    // 0:12.4), so wait for the next line rather than a fixed time.
+    await page
+      .waitForFunction(
+        (f) => [...document.querySelectorAll('[data-testid="lyric-line"]')].findIndex((l) => l.getAttribute('data-active') === 'true') > f,
+        first,
+        { timeout: 30_000, polling: 250 },
+      )
+      .catch(() => undefined);
     const later = await activeLine();
     console.log(`active line ${first} → ${later}`);
-    if (!(later > first)) throw new Error(`lyrics did not advance (${first} → ${later})`);
+    if (!(later > first)) throw new Error(`lyrics did not advance within 30 s (${first} → ${later})`);
     await shot('04-lyrics-playing');
   });
 
