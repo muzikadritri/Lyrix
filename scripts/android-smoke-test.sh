@@ -103,7 +103,14 @@ shot() {
 }
 
 open_url() {
-  adb shell am start -W -a android.intent.action.VIEW -d "$1" "$PKG" > /dev/null
+  # Quoted for the device shell, so links with "&" survive.
+  adb shell "am start -W -a android.intent.action.VIEW -d '$1' $PKG" > /dev/null
+}
+
+# Every text and content description on screen (WebView content included), one per line.
+screen_text() {
+  adb shell uiautomator dump /sdcard/lyrix-ui.xml > /dev/null 2>&1 || return 0
+  adb exec-out cat /sdcard/lyrix-ui.xml 2> /dev/null | grep -oE '(text|content-desc)="[^"]+"' | sed -E 's/^(text|content-desc)="(.*)"$/\2/' | awk 'NF' | head -80
 }
 
 # Bounds centre of the first view whose testID (exposed as resource-id) or
@@ -179,6 +186,34 @@ else
   adb shell input keyevent KEYCODE_BACK
   sleep 2
 fi
+endstep
+
+step "Full song (YouTube's player, real network)"
+# Opens a song with a YouTube link through the deep link (no API key needed).
+# The page identifies the app to YouTube (Referer https://app.lyrix.mobile);
+# without that, YouTube's player shows error 153.
+open_url "lyrix://song?q=rick%20astley%20never%20gonna%20give%20you%20up&youtube=dQw4w9WgXcQ"
+sleep 25
+check "full song"
+shot 10-full-song
+TEXT=$(screen_text)
+echo "--- on screen:"
+echo "$TEXT" | head -60
+if [ -z "$(find_view 'youtube-player')" ]; then
+  echo "::warning::the YouTube player is not on screen"
+elif echo "$TEXT" | grep -qiE 'error 15[23]|configuration error|unavailable|not available'; then
+  echo "::warning::YouTube's player shows an error (see the text above and 10-full-song.png)"
+elif echo "$TEXT" | grep -qx 'Pause'; then
+  echo "ok: the full song is playing (the lyrics follow YouTube's player)"
+else
+  echo "::warning::the full song did not start playing within 25 s (an ad, or no network?)"
+fi
+sleep 10
+shot 11-full-song-later
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+check "back from the full song"
+shot 12-mini-player-full-song
 endstep
 
 step "Library and settings"

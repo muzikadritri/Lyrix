@@ -33,7 +33,11 @@ export function MiniPlayer() {
     ? 'Playing preview'
     : mode === 'local'
       ? 'From Files'
-      : lyricsStatus === 'loading'
+      : mode === 'youtube'
+        ? playing
+          ? `${track.artist} · Full song`
+          : 'Full song · tap play to continue'
+        : lyricsStatus === 'loading'
         ? 'Finding lyrics…'
         : track.artist;
 
@@ -61,7 +65,11 @@ export function MiniPlayer() {
               onPress={() => {
                 haptics.press();
                 if (previewPlaying) player.stopPreview();
-                else player.toggle();
+                else if (player.needsVideoScreen()) {
+                  // YouTube's player only plays on screen: open the lyrics with the video.
+                  player.play();
+                  router.push('/player');
+                } else player.toggle();
               }}
               android_ripple={iconRipple}
               style={styles.iconButton}
@@ -116,7 +124,11 @@ export function MiniPlayer() {
               onPress={() => {
                 haptics.press();
                 if (previewPlaying) player.stopPreview();
-                else player.toggle();
+                else if (player.needsVideoScreen()) {
+                  // YouTube's player only plays on screen: open the lyrics with the video.
+                  player.play();
+                  router.push('/player');
+                } else player.toggle();
               }}
               hitSlop={8}
               style={styles.button}

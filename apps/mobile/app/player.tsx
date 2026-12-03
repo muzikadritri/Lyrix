@@ -1,12 +1,11 @@
-import { gradientFor, immersive, isFavorite, plainFromSynced, toLrc, type Lyrics, type Track } from '@lyrix/shared';
+import { gradientFor, immersive, isFavorite, plainFromSynced, toLrc, youtubeWatchUrl, type Lyrics, type Track } from '@lyrix/shared';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Artwork } from '../src/components/Artwork';
@@ -17,12 +16,14 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { PressableScale } from '../src/components/PressableScale';
 import { showActionSheet } from '../src/components/ActionSheet';
 import { useLibrary, usePlaybackPosition, usePlayer, useSettings } from '../src/hooks';
-import { addToPlaylist, copyText, shareTrack, toggleFavorite } from '../src/lib/actions';
+import { addToPlaylist, askYouTubeLink, copyText, openInActions, shareTrack, toggleFavorite } from '../src/lib/actions';
 import { haptics } from '../src/lib/haptics';
 import { material } from '../src/lib/platform';
-import { player } from '../src/player/controller';
+import { player, type FullSongState } from '../src/player/controller';
 import { LyricsView } from '../src/player/LyricsView';
 import { Scrubber } from '../src/player/Scrubber';
+import { MIN_PLAYER_SIZE, YouTubePlayer } from '../src/player/YouTubePlayer';
+import { core } from '../src/core';
 import { motion } from '@lyrix/shared';
 
 /** Ripples over the dark, artwork-tinted player (Material only; undefined elsewhere). */
@@ -273,12 +274,36 @@ function Transport({ track }: { track: Track }) {
             <Icon name="importFile" size={material ? 16 : 13} color="#FFFFFF" />
             <Text style={styles.smallLabel}>From Files</Text>
           </Glass>
+        ) : mode === 'youtube' ? (
+          <Glass radius={16} tone="dark" variant="clear" style={styles.previewPill}>
+            <View style={styles.ytDot} />
+            <Text style={styles.smallLabel} testID="full-song-badge">Full song · YouTube</Text>
+          </Glass>
         ) : (
           <PreviewPill track={track} />
         )}
         <OffsetControl />
       </View>
     </Glass>
+  );
+}
+
+/** One line under the song title: searching for / couldn't find / couldn't play the full song. */
+function FullSongStatus({ state }: { state: FullSongState }) {
+  if (state.status !== 'searching' && state.status !== 'none' && state.status !== 'error') return null;
+  const text =
+    state.status === 'searching'
+      ? 'Finding the full song on YouTube…'
+      : state.status === 'none'
+        ? 'No full song on YouTube — sing along, or paste a link from ⋯'
+        : state.message;
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={styles.statusLine} testID="full-song-status">
+      <Icon name={state.status === 'searching' ? 'search' : 'info'} size={material ? 16 : 13} color="rgba(255,255,255,0.72)" />
+      <Text style={styles.statusText} numberOfLines={2}>
+        {text}
+      </Text>
+    </Animated.View>
   );
 }
 
@@ -301,8 +326,13 @@ export default function PlayerScreen() {
   const lyricsState = usePlayer((s) => s.lyrics);
   const playing = usePlayer((s) => s.playing);
   const durationMs = usePlayer((s) => s.durationMs);
+  const mode = usePlayer((s) => s.mode);
+  const fullSong = usePlayer((s) => s.fullSong);
   const settings = useSettings();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const videoWidth = Math.max(MIN_PLAYER_SIZE, screenWidth - 36);
+  const videoHeight = Math.max(MIN_PLAYER_SIZE, Math.round((videoWidth * 9) / 16));
   const fav = useLibrary((s) => (track ? isFavorite(s, track.id) : false));
   const globalOffset = settings.lyricOffsetMs;
 
@@ -338,6 +368,23 @@ export default function PlayerScreen() {
     );
   }
 
+  const fullSongActions = () => {
+    if (track.source === 'local' || track.source === 'external') return [];
+    if (fullSong.status === 'ready' && mode === 'youtube') {
+      const videoId = fullSong.videoId;
+      return [
+        ...(core.youtube.hasKey ? [{ label: 'Find Another Video', onPress: () => void player.findAnotherVideo() }] : []),
+        { label: 'Use a YouTube Link…', onPress: askYouTubeLink },
+        { label: 'Watch on YouTube', onPress: () => void Linking.openURL(youtubeWatchUrl(videoId)).catch(() => undefined) },
+        { label: 'Sing Along Instead', onPress: () => player.singAlongInstead() },
+      ];
+    }
+    return [
+      ...(core.youtube.hasKey || core.youtubeMatchFor(track.id)?.videoId ? [{ label: 'Play Full Song', onPress: () => player.playFullSong() }] : []),
+      { label: 'Use a YouTube Link…', onPress: askYouTubeLink },
+    ];
+  };
+
   const more = () =>
     showActionSheet({
       title: track.title,
@@ -350,17 +397,21 @@ export default function PlayerScreen() {
               ...(lyrics.synced ? [{ label: 'Copy Synced Lyrics (LRC)', onPress: () => void copyText(toLrc(lyrics.synced!), 'LRC copied') }] : []),
             ]
           : []),
+        ...fullSongActions(),
+        ...openInActions(track),
         {
           label: 'Share Song…',
           onPress: () => void shareTrack(track, lyrics ? lyricsText(lyrics).split('\n').filter(Boolean).slice(0, 2).join('\n') : undefined),
         },
-        ...(track.storeUrl ? [{ label: 'Open in Apple Music', onPress: () => void WebBrowser.openBrowserAsync(track.storeUrl!) }] : []),
         { label: 'Search Lyrics Again', onPress: () => void player.retryLyrics() },
         { label: 'Close Player', destructive: true, onPress: () => { player.close(); router.back(); } },
       ],
     });
 
-  const transportHeight = synced ? 210 : track.previewUrl ? 70 : 0;
+  const video = mode === 'youtube' && fullSong.status === 'ready' ? fullSong : null;
+  // The full song needs play/pause and seeking even when its lyrics aren't time-synced.
+  const showTransport = synced !== null || video !== null;
+  const transportHeight = showTransport ? 210 : track.previewUrl ? 70 : 0;
 
   return (
     <View style={styles.root} testID="player-screen">
@@ -372,7 +423,19 @@ export default function PlayerScreen() {
         {material ? null : <View style={styles.grabber} />}
         <View style={styles.topRow}>
           <RoundButton icon="chevronDown" label="Close lyrics" onPress={() => router.back()} testID="player-close" />
-          <View style={styles.flex} />
+          {video ? (
+            // With the video on screen the title moves up here, leaving room for the lyrics.
+            <View style={styles.topTitle}>
+              <Text style={styles.topTitleText} numberOfLines={1}>
+                {track.title}
+              </Text>
+              <Text style={styles.topArtistText} numberOfLines={1}>
+                {track.artist}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.flex} />
+          )}
           <RoundButton
             icon={fav ? 'heartFill' : 'heart'}
             label={fav ? 'Remove from Favorites' : 'Add to Favorites'}
@@ -382,17 +445,25 @@ export default function PlayerScreen() {
           />
           <RoundButton icon="more" label="More actions" onPress={more} testID="player-more" />
         </View>
-        <Animated.View entering={FadeIn.duration(260)} style={styles.header}>
-          <Artwork track={track} size={60} radius={12} shadow />
-          <View style={styles.flex}>
-            <Text style={styles.title} numberOfLines={2}>
-              {track.title}
-            </Text>
-            <Text style={styles.artist} numberOfLines={1}>
-              {[track.artist, track.album].filter(Boolean).join(' · ')}
-            </Text>
-          </View>
-        </Animated.View>
+        {video ? (
+          <Animated.View entering={FadeIn.duration(260)} style={styles.videoBlock}>
+            {/* YouTube's player: always visible while it plays (>= 200×200). */}
+            <YouTubePlayer videoId={video.videoId} style={{ width: videoWidth, height: videoHeight }} />
+          </Animated.View>
+        ) : (
+          <Animated.View entering={FadeIn.duration(260)} style={styles.header}>
+            <Artwork track={track} size={60} radius={12} shadow />
+            <View style={styles.flex}>
+              <Text style={styles.title} numberOfLines={2}>
+                {track.title}
+              </Text>
+              <Text style={styles.artist} numberOfLines={1}>
+                {[track.artist, track.album].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          </Animated.View>
+        )}
+        {video ? null : <FullSongStatus state={fullSong} />}
       </View>
 
       <View style={styles.flex}>
@@ -441,7 +512,7 @@ export default function PlayerScreen() {
         )}
       </View>
 
-      {synced ? (
+      {showTransport ? (
         <View style={[styles.transportWrap, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
           <Transport track={track} />
         </View>
@@ -468,6 +539,13 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 16, marginBottom: 6 },
   title: { color: '#FFFFFF', fontSize: 20, lineHeight: 25, fontWeight: '700', letterSpacing: -0.3 },
   artist: { color: immersive.textSecondary, fontSize: 15, lineHeight: 20, marginTop: 2 },
+  videoBlock: { marginTop: 14, marginBottom: 6 },
+  topTitle: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  topTitleText: { color: '#FFFFFF', fontSize: 16, lineHeight: 21, fontWeight: '700', letterSpacing: -0.2 },
+  topArtistText: { color: immersive.textSecondary, fontSize: 13, lineHeight: 17 },
+  statusLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4, marginBottom: 2 },
+  statusText: { flex: 1, color: 'rgba(255,255,255,0.72)', fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  ytDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF0033' },
   transportWrap: { position: 'absolute', left: 12, right: 12, bottom: 0 },
   previewOnly: { alignItems: 'center' },
   transport: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 },

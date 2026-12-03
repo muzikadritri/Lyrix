@@ -1,8 +1,9 @@
-import { playlistsList, type Track } from '@lyrix/shared';
+import { MUSIC_SERVICES, musicServices, playlistsList, serviceUrl, type MusicService, type Track } from '@lyrix/shared';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { Share } from 'react-native';
-import { showActionSheet, promptText } from '../components/ActionSheet';
+import * as WebBrowser from 'expo-web-browser';
+import { Linking, Share } from 'react-native';
+import { showActionSheet, promptText, type SheetAction } from '../components/ActionSheet';
 import { showToast } from '../components/Toast';
 import { core } from '../core';
 import { player } from '../player/controller';
@@ -75,6 +76,54 @@ export async function copyText(text: string, toast = 'Copied') {
   showToast(toast, 'copy');
 }
 
+/**
+ * Opens the song in Spotify, YouTube Music, YouTube or Apple Music: the app
+ * when it is installed (universal / app links), otherwise the website.
+ */
+export function openInService(service: MusicService, track: Track) {
+  haptics.tap();
+  const url = serviceUrl(service, track, { youtubeId: core.youtubeMatchFor(track.id)?.videoId ?? null });
+  Linking.openURL(url).catch(() => void WebBrowser.openBrowserAsync(url).catch(() => undefined));
+}
+
+/** "Open in <preferred app>" plus "Open in Another App…". */
+export function openInActions(track: Track): SheetAction[] {
+  const preferred = core.settings.getState().openIn;
+  return [
+    { label: `Open in ${musicServices[preferred].name}`, onPress: () => openInService(preferred, track) },
+    {
+      label: 'Open in Another App…',
+      onPress: () =>
+        showActionSheet({
+          title: 'Open in',
+          message: `${track.title} · ${track.artist}`,
+          actions: MUSIC_SERVICES.filter((s) => s !== preferred).map((s) => ({
+            label: musicServices[s].name,
+            onPress: () => openInService(s, track),
+          })),
+        }),
+    },
+  ];
+}
+
+/** Plays a pasted YouTube / YouTube Music link as the current song's full version (no API key needed). */
+export function askYouTubeLink() {
+  promptText({
+    title: 'Use a YouTube Link',
+    message: 'Paste a YouTube or YouTube Music link for this song. It plays in full here, with the lyrics in sync.',
+    confirmLabel: 'Play',
+    onSubmit: (value) => {
+      try {
+        player.useYouTubeLink(value);
+        haptics.success();
+      } catch (err) {
+        haptics.error();
+        showToast(err instanceof Error ? err.message : 'That is not a YouTube link', 'info');
+      }
+    },
+  });
+}
+
 /** The "…" menu for a track row. */
 export function trackActions(track: Track) {
   const fav = core.isFavorite(track.id);
@@ -85,6 +134,7 @@ export function trackActions(track: Track) {
       { label: 'Show Lyrics', onPress: () => openTrack(track) },
       { label: fav ? 'Remove from Favorites' : 'Add to Favorites', onPress: () => toggleFavorite(track) },
       { label: 'Add to Playlist…', onPress: () => addToPlaylist(track) },
+      ...openInActions(track),
       { label: 'Share Song…', onPress: () => void shareTrack(track) },
     ],
   });

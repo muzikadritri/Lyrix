@@ -1,10 +1,12 @@
-import { formatRelative, initials, pendingChangeCount } from '@lyrix/shared';
+import { formatRelative, initials, MUSIC_SERVICES, musicServices, pendingChangeCount } from '@lyrix/shared';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, Stack } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { confirmAction, showActionSheet } from '../../../src/components/ActionSheet';
+import { confirmAction, promptText, showActionSheet } from '../../../src/components/ActionSheet';
 import { GroupedSection, Row, Stepper, SwitchRow } from '../../../src/components/Grouped';
 import { Icon } from '../../../src/components/Icon';
 import { SegmentedControl } from '../../../src/components/SegmentedControl';
@@ -36,6 +38,140 @@ const STOREFRONTS: { code: string; name: string }[] = [
 function formatOffset(ms: number): string {
   if (ms === 0) return '0.0s';
   return `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(1)}s`;
+}
+
+/** Google's page for turning on the YouTube Data API v3 (the first step of getting a free key). */
+const YOUTUBE_API_CONSOLE = 'https://console.cloud.google.com/apis/library/youtube.googleapis.com';
+
+type KeyCheck = { state: 'idle' } | { state: 'testing' } | { state: 'done'; ok: boolean; message: string };
+
+function maskKey(key: string): string {
+  return key.length > 8 ? `••••${key.slice(-4)}` : 'Set';
+}
+
+/** Full songs (YouTube key) and "Open in" preferences. */
+function FullSongsSettings() {
+  const settings = useSettings();
+  const [check, setCheck] = useState<KeyCheck>({ state: 'idle' });
+  const hasKey = settings.youtubeApiKey.trim().length > 0;
+
+  const test = async (key: string) => {
+    setCheck({ state: 'testing' });
+    const result = await core.testYouTubeKey(key);
+    setCheck({ state: 'done', ...result });
+    if (result.ok) haptics.success();
+    else haptics.error();
+    return result;
+  };
+
+  const editKey = () =>
+    promptText({
+      title: 'YouTube API Key',
+      message: 'Paste your free key from the Google Cloud console (APIs & Services → Credentials). It stays on this phone.',
+      defaultValue: settings.youtubeApiKey,
+      confirmLabel: 'Save',
+      onSubmit: (value) => {
+        const key = value.trim();
+        core.updateSettings({ youtubeApiKey: key, fullSongs: true });
+        void test(key).then((r) => showToast(r.ok ? 'Key works — full songs are on' : r.message, r.ok ? 'check' : 'info'));
+      },
+    });
+
+  const keySubtitle =
+    check.state === 'testing'
+      ? 'Testing…'
+      : check.state === 'done'
+        ? check.message
+        : hasKey
+          ? 'Saved on this phone only'
+          : 'Free from Google · no credit card';
+
+  return (
+    <>
+      <GroupedSection
+        title="Full Songs"
+        footer="Plays the whole song in YouTube’s official player, with the lyrics in sync. A free key covers about 100 new songs a day; songs you’ve played before don’t count. Without a key, paste a YouTube link from a song’s ⋯ menu."
+      >
+        <SwitchRow
+          icon="play"
+          iconColor="#FF0033"
+          title="Play Full Songs"
+          subtitle="From YouTube, with synced lyrics"
+          value={settings.fullSongs}
+          onValueChange={(fullSongs) => core.updateSettings({ fullSongs })}
+          testID="full-songs-switch"
+        />
+        <Row
+          icon="server"
+          iconColor="#FF9F0A"
+          title="YouTube API Key"
+          subtitle={keySubtitle}
+          value={hasKey ? maskKey(settings.youtubeApiKey) : 'Not set'}
+          chevron
+          onPress={editKey}
+          testID="youtube-key"
+        />
+        {hasKey ? (
+          <Row
+            icon="check"
+            iconColor="#34C759"
+            title="Test Key"
+            onPress={check.state === 'testing' ? undefined : () => void test(settings.youtubeApiKey)}
+            testID="youtube-key-test"
+          />
+        ) : (
+          <Row
+            icon="globe"
+            iconColor={palette.signal.info}
+            title="Get a Free Key"
+            subtitle="Enable “YouTube Data API v3”, then create an API key"
+            chevron
+            onPress={() => void WebBrowser.openBrowserAsync(YOUTUBE_API_CONSOLE).catch(() => undefined)}
+          />
+        )}
+        {hasKey ? (
+          <Row
+            icon="trash"
+            title="Remove Key"
+            destructive
+            onPress={() =>
+              confirmAction({
+                title: 'Remove the YouTube key?',
+                message: 'Songs play as previews and sing-along again. Pasted YouTube links keep working.',
+                confirmLabel: 'Remove',
+                destructive: true,
+                onConfirm: () => {
+                  core.updateSettings({ youtubeApiKey: '' });
+                  setCheck({ state: 'idle' });
+                },
+              })
+            }
+          />
+        ) : null}
+      </GroupedSection>
+
+      <GroupedSection title="Other Apps" footer="“Open in” starts the song in that app when it’s installed, or on its website.">
+        <Row
+          icon="share"
+          iconColor="#1ED760"
+          title="Open Songs In"
+          value={musicServices[settings.openIn].name}
+          chevron
+          onPress={() =>
+            showActionSheet({
+              title: 'Open Songs In',
+              actions: MUSIC_SERVICES.map((service) => ({
+                label: musicServices[service].name,
+                selected: service === settings.openIn,
+                onPress: () => core.updateSettings({ openIn: service }),
+              })),
+            })
+          }
+          testID="open-in"
+        />
+      </GroupedSection>
+    </>
+  );
 }
 
 function AccountCard() {
@@ -227,6 +363,8 @@ export default function SettingsScreen() {
           />
         </GroupedSection>
 
+        <FullSongsSettings />
+
         <GroupedSection title="Library">
           <Row
             icon="history"
@@ -273,7 +411,7 @@ export default function SettingsScreen() {
             Version {version} ({build})
           </Text>
           <Text variant="caption" tone="tertiary" align="center" style={styles.aboutText}>
-            Every word, right on time. Also on Windows.{'\n'}Charts & previews: Apple Music · Lyrics: LRCLIB
+            Every word, right on time. Also on Windows.{'\n'}Charts & previews: Apple Music · Lyrics: LRCLIB · Full songs: YouTube
           </Text>
         </View>
       </ScrollView>

@@ -66,6 +66,28 @@ export function youTubeErrorMessage(code: YouTubeErrorCode): string {
   return ERROR_MESSAGES[code];
 }
 
+/** IFrame Player API error codes (onError) → what to tell the user. */
+export function youtubePlayerErrorMessage(code: number): string {
+  switch (code) {
+    case 2:
+      return 'YouTube could not load this video (bad video id).';
+    case 5:
+      return "This video can't play in the YouTube player here.";
+    case 100:
+      return 'This YouTube video was removed or made private.';
+    case 101:
+    case 150:
+      return "The video's owner doesn't allow it to play outside YouTube.";
+    case 152:
+    case 153:
+      return 'The YouTube player refused to load here (player configuration error).';
+    case -1:
+      return "Couldn't load the YouTube player. Check your connection.";
+    default:
+      return `YouTube couldn't play this video (error ${code}).`;
+  }
+}
+
 /* ------------------------------ Link parsing ------------------------------ */
 
 const ID_RE = /^[A-Za-z0-9_-]{11}$/;

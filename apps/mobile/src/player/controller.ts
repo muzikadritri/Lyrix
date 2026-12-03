@@ -2,13 +2,22 @@ import {
   createStore,
   guessFromFilename,
   isAbortError,
+  pickBestVideo,
   PlaybackClock,
+  rememberMatch,
+  scoreVideoMatch,
+  YouTubeError,
+  youTubeErrorMessage,
+  youtubePlayerErrorMessage,
+  youtubeQuery,
   type Lyrics,
   type Store,
   type Track,
+  type YouTubeMatch,
 } from '@lyrix/shared';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import { Platform } from 'react-native';
+import { showToast } from '../components/Toast';
 import { core } from '../core';
 
 export type LyricsState =
@@ -21,8 +30,27 @@ export type LyricsState =
  * - `singalong`: a virtual clock runs over the full song length while the
  *   music plays somewhere else (another app, a speaker, the radio).
  * - `local`: an imported audio file plays and drives the lyrics directly.
+ * - `youtube`: the full song plays in YouTube's official player on the
+ *   lyrics screen, and the player's clock drives the lyrics.
  */
-export type PlayerMode = 'singalong' | 'local';
+export type PlayerMode = 'singalong' | 'local' | 'youtube';
+
+/** The full-song (YouTube) side of the current track. */
+export type FullSongState =
+  /** Full songs are off, there is no API key, the track can't have one, or (`declined`) the user chose sing-along. */
+  | { status: 'off'; declined?: boolean }
+  | { status: 'searching' }
+  | { status: 'ready'; videoId: string; title?: string; channel?: string; manual?: boolean }
+  /** Searched: nothing on YouTube fits. */
+  | { status: 'none' }
+  | { status: 'error'; message: string };
+
+/** Commands the on-screen YouTube player accepts (see YouTubePlayer). */
+export interface VideoBridge {
+  play(): void;
+  pause(): void;
+  seek(ms: number): void;
+}
 
 export interface PlayerSnapshot {
   track: Track | null;
@@ -33,6 +61,7 @@ export interface PlayerSnapshot {
   /** Per-session sync nudge in ms (positive = lyrics later). */
   sessionOffsetMs: number;
   preview: { trackId: string | null; playing: boolean; loading: boolean };
+  fullSong: FullSongState;
 }
 
 const INITIAL: PlayerSnapshot = {
@@ -43,6 +72,7 @@ const INITIAL: PlayerSnapshot = {
   durationMs: 0,
   sessionOffsetMs: 0,
   preview: { trackId: null, playing: false, loading: false },
+  fullSong: { status: 'off' },
 };
 
 /** Fallback length when neither the track nor the lyrics say how long it is. */
@@ -64,7 +94,19 @@ export class PlayerController {
   private localPlayer: AudioPlayer | null = null;
   private previewPlayer: AudioPlayer | null = null;
   private lyricsAbort: AbortController | null = null;
+  private videoAbort: AbortController | null = null;
   private audioConfigured = false;
+  /** The YouTube player on screen, if any. */
+  private video: VideoBridge | null = null;
+  /** Last position the YouTube player reported (interpolated while playing). */
+  private videoClock = { timeMs: 0, sampledAt: 0, playing: false };
+  private videoDurationMs = 0;
+  /** Whether the next YouTube player that mounts should start playing. */
+  private videoAutoplay = false;
+  /** Videos that failed to play in this session (not offered again). */
+  private failedVideos = new Set<string>();
+  /** YouTube key/quota problems already announced this session. */
+  private announced = new Set<string>();
 
   constructor() {
     this.clock.subscribe((s) => this.patch({ playing: s.playing }));
@@ -96,7 +138,13 @@ export class PlayerController {
 
   /** Raw playback position in ms. */
   position(): number {
-    if (this.snapshot.mode === 'local' && this.localPlayer) return (this.localPlayer.currentTime || 0) * 1000;
+    const { mode, durationMs } = this.snapshot;
+    if (mode === 'local' && this.localPlayer) return (this.localPlayer.currentTime || 0) * 1000;
+    if (mode === 'youtube') {
+      const c = this.videoClock;
+      const t = c.playing ? c.timeMs + (Date.now() - c.sampledAt) : c.timeMs;
+      return durationMs > 0 ? Math.min(t, durationMs) : t;
+    }
     return this.clock.position();
   }
 
@@ -109,8 +157,14 @@ export class PlayerController {
 
   /** Make `track` the current track and fetch its lyrics. Paused at 0:00. */
   open(track: Track): void {
-    if (this.snapshot.track?.id === track.id) return;
+    if (this.snapshot.track?.id === track.id) {
+      // Reopened: a key may have been added since, so look for the full song now.
+      const { mode, fullSong } = this.snapshot;
+      if (mode === 'singalong' && fullSong.status === 'off' && !fullSong.declined) void this.findFullSong(track);
+      return;
+    }
     this.stopLocal();
+    this.resetVideo();
     this.clock.reset(track.durationMs ?? 0);
     this.patch({
       track,
@@ -119,9 +173,11 @@ export class PlayerController {
       playing: false,
       durationMs: track.durationMs ?? 0,
       sessionOffsetMs: 0,
+      fullSong: { status: 'off' },
     });
     core.recordView(track);
     void this.loadLyrics(track);
+    void this.findFullSong(track);
   }
 
   async retryLyrics(): Promise<void> {
@@ -138,8 +194,10 @@ export class PlayerController {
     try {
       const lyrics = await core.music.lyrics(track, { signal: controller.signal, force });
       if (this.snapshot.track?.id !== track.id) return;
-      const durationMs = this.snapshot.mode === 'local' ? this.snapshot.durationMs : inferDuration(track, lyrics);
-      if (this.snapshot.mode !== 'local') this.clock.setDuration(durationMs);
+      const { mode } = this.snapshot;
+      const keep = mode === 'local' || (mode === 'youtube' && this.videoDurationMs > 0);
+      const durationMs = keep ? this.snapshot.durationMs : inferDuration(track, lyrics);
+      if (mode !== 'local') this.clock.setDuration(durationMs);
       this.patch({ lyrics: { status: 'ready', lyrics }, durationMs });
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) return;
@@ -160,6 +218,7 @@ export class PlayerController {
     await this.configureAudio();
     this.stopPreview();
     this.stopLocal();
+    this.resetVideo();
     const guess = guessFromFilename(file.name);
     const track: Track = {
       id: `local:${file.name}:${file.size ?? 0}`,
@@ -178,6 +237,7 @@ export class PlayerController {
       playing: false,
       durationMs: 0,
       sessionOffsetMs: 0,
+      fullSong: { status: 'off' },
     });
     void this.loadLyrics(track);
     player.play();
@@ -208,6 +268,13 @@ export class PlayerController {
 
   play(): void {
     if (!this.snapshot.track) return;
+    if (this.snapshot.mode === 'youtube') {
+      if (this.snapshot.preview.playing) this.stopPreview();
+      if (this.video) this.video.play();
+      // Off screen: the player screen starts the video when it opens (see needsVideoScreen).
+      else this.videoAutoplay = true;
+      return;
+    }
     if (this.snapshot.mode === 'local' && this.localPlayer) {
       if (this.snapshot.durationMs && this.position() >= this.snapshot.durationMs - 250) void this.localPlayer.seekTo(0);
       this.localPlayer.play();
@@ -218,6 +285,11 @@ export class PlayerController {
   }
 
   pause(): void {
+    if (this.snapshot.mode === 'youtube') {
+      this.videoAutoplay = false;
+      this.video?.pause();
+      return;
+    }
     if (this.snapshot.mode === 'local' && this.localPlayer) {
       this.localPlayer.pause();
       return;
@@ -234,6 +306,11 @@ export class PlayerController {
     const clamped = Math.max(0, this.snapshot.durationMs ? Math.min(ms, this.snapshot.durationMs) : ms);
     if (this.snapshot.mode === 'local' && this.localPlayer) {
       void this.localPlayer.seekTo(clamped / 1000);
+      return;
+    }
+    if (this.snapshot.mode === 'youtube') {
+      this.videoClock = { ...this.videoClock, timeMs: clamped, sampledAt: Date.now() };
+      this.video?.seek(clamped);
       return;
     }
     this.clock.seek(clamped);
@@ -262,8 +339,226 @@ export class PlayerController {
     this.lyricsAbort?.abort();
     this.stopPreview();
     this.stopLocal();
+    this.resetVideo();
     this.clock.reset(0);
     this.store.setState(INITIAL);
+  }
+
+  /* ------------------------------ Full songs ---------------------------- */
+
+  /** True when the full song can only start from the lyrics screen (the YouTube player isn't on screen). */
+  needsVideoScreen(): boolean {
+    return this.snapshot.mode === 'youtube' && this.video === null;
+  }
+
+  /** Looks the track up on YouTube and switches to the full song when one fits. */
+  private async findFullSong(track: Track, explicit = false): Promise<void> {
+    const settings = core.settings.getState();
+    if (track.source === 'local' || track.source === 'external') return;
+    const known = core.youtubeMatchFor(track.id);
+    const usable = known?.videoId && !this.failedVideos.has(known.videoId) ? known : undefined;
+    if (!explicit && (!settings.fullSongs || (!core.youtube.hasKey && !usable))) return;
+    this.videoAbort?.abort();
+    const controller = new AbortController();
+    this.videoAbort = controller;
+    const stale = () => controller.signal.aborted || this.snapshot.track?.id !== track.id;
+    this.patch({ fullSong: { status: 'searching' } });
+    try {
+      const match = await core.findYouTubeVideo(track, { signal: controller.signal });
+      if (stale()) return;
+      if (!match?.videoId || this.failedVideos.has(match.videoId)) {
+        this.patch({ fullSong: { status: 'none' } });
+        if (explicit) showToast('No full song found on YouTube', 'info');
+        return;
+      }
+      this.startVideo(match);
+    } catch (err) {
+      if (stale() || isAbortError(err)) return;
+      this.reportYouTubeError(err, explicit);
+    }
+  }
+
+  private reportYouTubeError(err: unknown, explicit: boolean) {
+    const code = err instanceof YouTubeError ? err.code : 'network';
+    const message = youTubeErrorMessage(code);
+    // Without a key Lyrix stays quietly in sing-along mode.
+    if (code === 'no_key' && !explicit) {
+      this.patch({ fullSong: { status: 'off' } });
+      return;
+    }
+    this.patch({ fullSong: { status: 'error', message } });
+    if (explicit || (['quota', 'invalid_key', 'api_disabled'].includes(code) && !this.announced.has(code))) {
+      this.announced.add(code);
+      showToast(message, 'info');
+    }
+  }
+
+  /** Switch the current track to the YouTube video. The player screen mounts the player. */
+  private startVideo(match: YouTubeMatch, options: { startMs?: number; autoplay?: boolean } = {}) {
+    if (!match.videoId) return;
+    const fromClock = this.snapshot.mode === 'singalong' ? this.clock.position() : 0;
+    const wasPlaying = this.snapshot.mode === 'singalong' && this.clock.playing;
+    this.clock.pause();
+    this.video = null;
+    this.videoDurationMs = match.durationMs ?? 0;
+    this.videoClock = { timeMs: options.startMs ?? fromClock, sampledAt: Date.now(), playing: false };
+    this.videoAutoplay = options.autoplay ?? true;
+    if (wasPlaying) this.videoAutoplay = true;
+    this.patch({
+      mode: 'youtube',
+      playing: false,
+      durationMs: match.durationMs ?? this.snapshot.durationMs,
+      fullSong: { status: 'ready', videoId: match.videoId, title: match.title, channel: match.channel, manual: match.manual },
+    });
+  }
+
+  /** Stop the video and go back to the sing-along clock (paused) at the same spot. */
+  private fallbackToClock(fullSong: FullSongState) {
+    const positionMs = this.snapshot.mode === 'youtube' ? this.position() : 0;
+    this.video?.pause();
+    this.video = null;
+    this.videoClock = { timeMs: 0, sampledAt: 0, playing: false };
+    this.videoAutoplay = false;
+    this.videoDurationMs = 0;
+    const { track, lyrics } = this.snapshot;
+    const durationMs = inferDuration(track, lyrics.status === 'ready' ? lyrics.lyrics : null);
+    this.clock.reset(durationMs);
+    if (positionMs > 0) this.clock.seek(Math.min(positionMs, durationMs || positionMs));
+    this.patch({ mode: 'singalong', playing: false, durationMs, fullSong });
+  }
+
+  private resetVideo() {
+    this.videoAbort?.abort();
+    this.videoAbort = null;
+    this.video?.pause();
+    this.video = null;
+    this.videoClock = { timeMs: 0, sampledAt: 0, playing: false };
+    this.videoAutoplay = false;
+    this.videoDurationMs = 0;
+  }
+
+  /** Play the full song for the current track (searching YouTube if needed). */
+  playFullSong(): void {
+    const track = this.snapshot.track;
+    if (!track || this.snapshot.mode === 'youtube') return;
+    const known = core.youtubeMatchFor(track.id);
+    if (known?.videoId && !this.failedVideos.has(known.videoId)) this.startVideo(known);
+    else void this.findFullSong(track, true);
+  }
+
+  /** Back to sing-along for this track (the video is remembered). */
+  singAlongInstead(): void {
+    if (this.snapshot.mode === 'youtube') this.fallbackToClock({ status: 'off', declined: true });
+  }
+
+  /** Searches again and plays a different video than the current one. */
+  async findAnotherVideo(): Promise<void> {
+    const track = this.snapshot.track;
+    if (!track || track.source === 'local' || track.source === 'external') return;
+    const current = this.snapshot.fullSong.status === 'ready' ? this.snapshot.fullSong.videoId : null;
+    this.videoAbort?.abort();
+    const controller = new AbortController();
+    this.videoAbort = controller;
+    try {
+      const country = core.settings.getState().country;
+      const videos = await core.youtube.search(youtubeQuery(track), { signal: controller.signal, maxResults: 10 });
+      if (controller.signal.aborted || this.snapshot.track?.id !== track.id) return;
+      const candidates = videos.filter((v) => v.id !== current && !this.failedVideos.has(v.id));
+      const best =
+        pickBestVideo(track, candidates, country) ??
+        candidates
+          .map((v) => ({ v, score: scoreVideoMatch(track, v, country) }))
+          .filter((c) => c.score >= 0)
+          .sort((a, b) => b.score - a.score)[0]?.v ??
+        null;
+      if (!best) {
+        showToast('No other video found for this song', 'info');
+        return;
+      }
+      const match: YouTubeMatch = { videoId: best.id, title: best.title, channel: best.channel, durationMs: best.durationMs, matchedAt: Date.now() };
+      core.youtubeMatches.setState((m) => rememberMatch(m, track.id, match));
+      this.startVideo(match, { startMs: 0, autoplay: true });
+      showToast('Playing another video', 'refresh');
+    } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      this.reportYouTubeError(err, true);
+    }
+  }
+
+  /** Plays a pasted YouTube link for the current track (remembered). Throws on a bad link. */
+  useYouTubeLink(input: string): void {
+    const track = this.snapshot.track;
+    if (!track) return;
+    const match = core.setYouTubeLink(track, input);
+    this.failedVideos.delete(match.videoId!);
+    this.videoAbort?.abort();
+    this.startVideo(match, { startMs: 0, autoplay: true });
+  }
+
+  /* ---- Called by the on-screen YouTube player ---- */
+
+  /** Where the player that is about to mount should start, and whether it plays right away. */
+  takeVideoStart(): { startMs: number; autoplay: boolean } {
+    const startMs = this.position();
+    const autoplay = this.videoAutoplay;
+    this.videoAutoplay = false;
+    return { startMs, autoplay };
+  }
+
+  attachVideo(bridge: VideoBridge): void {
+    this.video = bridge;
+  }
+
+  /** The player left the screen: it stops, and the position is kept for the next one. */
+  detachVideo(bridge: VideoBridge): void {
+    if (this.video !== bridge) return;
+    this.video = null;
+    if (this.snapshot.mode !== 'youtube') return;
+    this.videoClock = { timeMs: this.position(), sampledAt: Date.now(), playing: false };
+    if (this.snapshot.playing) this.patch({ playing: false });
+  }
+
+  /** Events count only while a player is on screen (late events from a closed one are ignored). */
+  private get videoLive(): boolean {
+    return this.snapshot.mode === 'youtube' && this.video !== null;
+  }
+
+  onVideoReady(durationMs: number): void {
+    if (!this.videoLive || durationMs <= 0) return;
+    this.videoDurationMs = Math.round(durationMs);
+    if (Math.abs(this.snapshot.durationMs - this.videoDurationMs) > 500) this.patch({ durationMs: this.videoDurationMs });
+  }
+
+  onVideoTime(timeMs: number, playing: boolean, durationMs?: number): void {
+    if (!this.videoLive) return;
+    this.videoClock = { timeMs, sampledAt: Date.now(), playing };
+    if (durationMs && !this.videoDurationMs) this.onVideoReady(durationMs);
+    if (this.snapshot.playing !== playing) this.patch({ playing });
+  }
+
+  /** YT.PlayerState: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued. */
+  onVideoState(state: number, timeMs: number, durationMs?: number): void {
+    if (!this.videoLive) return;
+    if (state === 1 || state === 2 || state === 0) {
+      const playing = state === 1;
+      if (playing && this.snapshot.preview.playing) this.stopPreview();
+      this.onVideoTime(timeMs, playing, durationMs);
+    } else if (state === 3) {
+      // Buffering: hold the lyrics where they are.
+      this.videoClock = { timeMs, sampledAt: Date.now(), playing: false };
+    }
+  }
+
+  onVideoError(code: number): void {
+    const { fullSong, track } = this.snapshot;
+    if (!this.videoLive || fullSong.status !== 'ready' || !track) return;
+    const message = youtubePlayerErrorMessage(code);
+    if (code !== -1) {
+      this.failedVideos.add(fullSong.videoId);
+      if (!fullSong.manual) core.clearYouTubeMatch(track.id);
+    }
+    showToast(message, 'info');
+    this.fallbackToClock({ status: 'error', message });
   }
 
   /* ------------------------------- Preview ------------------------------ */
@@ -279,6 +574,7 @@ export class PlayerController {
     // The preview is real audio: pause anything else that is "playing".
     this.clock.pause();
     this.localPlayer?.pause();
+    if (this.snapshot.mode === 'youtube') this.pause();
     this.stopPreview();
     const player = createAudioPlayer({ uri: track.previewUrl }, { updateInterval: 500 });
     this.previewPlayer = player;

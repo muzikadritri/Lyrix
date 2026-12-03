@@ -5,7 +5,7 @@
 <h1 align="center">Lyrix</h1>
 <p align="center"><b>Every word, right on time.</b><br>
 Music search and time-synced lyrics for <b>Windows 10/11</b>, <b>iPhone</b> and <b>Android</b>, with your favorites and playlists synced between them.<br>
-100% free: no subscriptions, no API keys, no paid hosting.</p>
+100% free: no subscriptions, no paid API keys, no paid hosting.</p>
 
 ---
 
@@ -26,6 +26,12 @@ Glass on iOS and Material 3 on Android.
 - **Search** any song (iTunes Search API) and browse the **Top Songs** chart.
 - **Time-synced lyrics** (LRCLIB): karaoke-style highlighting, smooth auto-scroll,
   tap or click a line to jump, ±offset, three text sizes, and plain-text fallback.
+- **Full songs, free**: the whole song plays in YouTube's official player with the lyrics
+  in sync (Windows, iPhone, Android), using a free YouTube API key or a pasted
+  YouTube / YouTube Music link. See [docs/FULL-SONGS.md](docs/FULL-SONGS.md).
+- **Spotify & co. on Windows**: play music in Spotify (free or Premium), YouTube Music in
+  the browser or most other players, and Lyrix shows the synced lyrics for what's playing.
+- **Open in** Spotify, YouTube Music, YouTube or Apple Music from any song.
 - **Sing-along clock**: follow the lyrics in real time while the song plays anywhere.
 - **Local files**: open an MP3/FLAC/M4A on Windows, or import one on your phone. The real
   audio drives the lyrics, so sync is exact.
@@ -106,6 +112,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 - Song search, charts, artwork and previews: Apple's public iTunes Search API and
   marketing RSS feeds (free, no key).
 - Lyrics: [LRCLIB](https://lrclib.net), a free community lyrics database (no key).
+- Full songs: YouTube's official embedded player; matching uses the YouTube Data API v3
+  with your own free key (optional). Lyrix never downloads audio or blocks ads.
 - Lyrics are copyrighted by their authors. Lyrix is fine for personal use. A
   commercial App Store release should license lyrics from a provider (see
   [docs/IOS.md](docs/IOS.md#content-licensing-read-before-submitting)).

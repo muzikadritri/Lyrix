@@ -26,6 +26,7 @@ import {
   YouTubeError,
   youtubeEmbedUrl,
   youTubeErrorFrom,
+  youtubePlayerErrorMessage,
   type YouTubeVideo,
 } from '../src/youtube';
 
@@ -93,6 +94,16 @@ describe('YouTube links', () => {
     expect(url.searchParams.get('origin')).toBe('http://tauri.localhost');
     expect(url.searchParams.get('start')).toBe('42');
     expect(url.searchParams.get('playsinline')).toBe('1');
+  });
+});
+
+describe('YouTube player errors', () => {
+  it('explains the IFrame API error codes', () => {
+    expect(youtubePlayerErrorMessage(150)).toBe(youtubePlayerErrorMessage(101));
+    expect(youtubePlayerErrorMessage(150)).toMatch(/owner/);
+    expect(youtubePlayerErrorMessage(153)).toMatch(/configuration/);
+    expect(youtubePlayerErrorMessage(-1)).toMatch(/connection/);
+    expect(youtubePlayerErrorMessage(999)).toMatch(/error 999/);
   });
 });
 

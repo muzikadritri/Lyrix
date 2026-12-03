@@ -86,6 +86,13 @@ jobs:
             sleep 4
             xcrun simctl io "$DEVICE" screenshot "../screenshots-ci/$route.png"
           done
+          # Full song: YouTube's real player through the deep link (no API key needed).
+          # Two shots 10 s apart show whether it plays (or YouTube's error, e.g. 153).
+          xcrun simctl openurl "$DEVICE" "lyrix://song?q=rick%20astley%20never%20gonna%20give%20you%20up&youtube=dQw4w9WgXcQ" || true
+          sleep 25
+          xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/full-song.png
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot ../screenshots-ci/full-song-later.png
           xcrun simctl ui "$DEVICE" appearance light
           xcrun simctl openurl "$DEVICE" "lyrix://" || true
           sleep 4

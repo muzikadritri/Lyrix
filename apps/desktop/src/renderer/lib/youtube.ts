@@ -9,7 +9,7 @@
  * `FakeYouTubePlayer` has the same interface for fixtures mode (demos, CI and
  * screenshots, where youtube.com is unreachable).
  */
-import { formatTime, youtubeEmbedUrl, type Track } from '@lyrix/shared';
+import { formatTime, youtubeEmbedUrl, youtubePlayerErrorMessage, type Track } from '@lyrix/shared';
 
 export type VideoState = 'unstarted' | 'buffering' | 'playing' | 'paused' | 'ended';
 
@@ -43,25 +43,8 @@ export interface VideoPlayer {
   destroy(): void;
 }
 
-/** IFrame player error codes → what to tell the user. */
-export function videoErrorMessage(code: number): string {
-  switch (code) {
-    case 2:
-      return 'YouTube could not load this video (bad video id).';
-    case 5:
-      return "This video can't play in the YouTube player here.";
-    case 100:
-      return 'This YouTube video was removed or made private.';
-    case 101:
-    case 150:
-      return "The video's owner doesn't allow it to play outside YouTube.";
-    case 152:
-    case 153:
-      return 'The YouTube player refused to load here (player configuration error).';
-    default:
-      return `YouTube couldn't play this video (error ${code}).`;
-  }
-}
+/** IFrame player error codes → what to tell the user (shared with the phone app). */
+export const videoErrorMessage = youtubePlayerErrorMessage;
 
 /* ------------------------------ IFrame API ------------------------------- */
 
