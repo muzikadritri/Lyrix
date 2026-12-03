@@ -13,7 +13,7 @@ Music search and time-synced lyrics for <b>Windows 10/11</b>, <b>iPhone</b> and 
 | --- | --- | --- | --- |
 | Tech | **Tauri 2 (Rust)** + React + TypeScript | **Expo / React Native** + TypeScript | Same app as iPhone (**Expo / React Native**) |
 | UI | Frameless custom window, Mica/Acrylic, sidebar + player bar, keyboard-first | Liquid Glass tab bar and controls, native stacks and search, haptics, sheets | Material 3: navigation bar, bottom sheets, dialogs, ripples, edge to edge, back gesture |
-| Download | `Lyrix-Setup.exe` (installer) and `Lyrix-Portable.exe` | `Lyrix-unsigned.ipa` → install free with Sideloadly/AltStore | `Lyrix.apk` → open it on the phone and install |
+| Download | [`Lyrix-Setup.exe`](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-Setup.exe) (installer) and [`Lyrix-Portable.exe`](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-Portable.exe) | [`Lyrix-unsigned.ipa`](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-unsigned.ipa) → install free with Sideloadly/AltStore | [`Lyrix.apk`](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix.apk) → open it on the phone and install |
 | Guide | [docs/WINDOWS.md](docs/WINDOWS.md) | [docs/IOS.md](docs/IOS.md) | [docs/ANDROID.md](docs/ANDROID.md) |
 
 All apps share one design system, brand, domain model, music/lyrics clients,
@@ -44,23 +44,26 @@ Glass on iOS and Material 3 on Android.
 
 ## Get the apps (free)
 
-**Windows:** open the repository's **Actions → Windows build →** latest successful run **→
-Artifacts**, then download **`Lyrix-Setup`** (installer) or **`Lyrix-Portable`**.
-Pushing a tag like `v1.0.0` also publishes both files on the **Releases** page.
+Every version is on the **[Releases page](https://github.com/muzikadritri/Lyrix/releases/latest)**: the Windows installer and portable
+`.exe`, the Android `.apk` and the iPhone `.ipa`, each with its SHA-256 checksum. No
+GitHub account is needed to download them. Builds of every commit are also under
+**Actions →** the platform's build **→ Artifacts** (that needs a GitHub login).
+
+**Windows:** download [**`Lyrix-Setup.exe`**](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-Setup.exe) (installer) or
+[**`Lyrix-Portable.exe`**](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-Portable.exe) (no install).
 Nothing else needs to be installed: the installer adds Microsoft's WebView2
 automatically on the rare Windows 10 PC that lacks it.
 
 > The `.exe` isn't code-signed (a certificate costs money), so Windows SmartScreen
 > may say "Windows protected your PC". Click **More info → Run anyway**.
 
-**iPhone:** **Actions → iOS build → Artifacts → `Lyrix-unsigned-ipa`**, then sideload it
+**iPhone:** download [**`Lyrix-unsigned.ipa`**](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-unsigned.ipa), then sideload it
 with your free Apple ID using Sideloadly or AltStore. Step-by-step instructions are in
 [docs/IOS.md](docs/IOS.md#0-the-100-free-way-to-get-lyrix-on-your-iphone).
 Publishing on the App Store needs Apple's paid developer program. The project is
 ready for that (EAS Build/Submit), but personal use never needs it.
 
-**Android:** **Actions → Android build → Artifacts → `Lyrix-apk`**, or `Lyrix.apk` on the
-**Releases** page for tagged versions. Open it on the phone, allow installing from that
+**Android:** download [**`Lyrix.apk`**](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix.apk) on the phone. Open it, allow installing from that
 source, and tap **Install** (if Play Protect says "Unknown app", choose **Install anyway**).
 Step-by-step instructions, updates and signing with your own key are in
 [docs/ANDROID.md](docs/ANDROID.md#0-the-100-free-way-to-get-lyrix-on-your-android-phone).
@@ -90,6 +93,16 @@ npm test                         # shared unit tests + Rust server tests + end-t
 npm run typecheck
 cargo clippy --workspace
 ```
+
+### Publishing a release
+
+Push a tag that starts with `v` (for example `v1.1.0`). The Windows, Android and iOS
+workflows build, test and attach `Lyrix-Setup.exe`, `Lyrix-Portable.exe`, `Lyrix.apk`
+and `Lyrix-unsigned.ipa` (plus checksums) to the GitHub Release of that tag, using
+[`.github/release-notes.md`](.github/release-notes.md) as its description. Bump
+`version` in `apps/desktop/src-tauri/tauri.conf.json` and `apps/mobile/app.json`
+first. Android's version code is the workflow run number, so every build installs
+over the previous one.
 
 ## Project structure
 

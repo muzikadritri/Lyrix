@@ -202,5 +202,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/Lyrix.apk release/Lyrix.apk.sha256 \
-            --title "Lyrix $GITHUB_REF_NAME" --generate-notes || \
+            --title "Lyrix $GITHUB_REF_NAME" --notes-file .github/release-notes.md || \
           gh release upload "$GITHUB_REF_NAME" release/Lyrix.apk release/Lyrix.apk.sha256 --clobber

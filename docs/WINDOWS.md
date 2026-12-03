@@ -15,10 +15,13 @@ memory use is low and it starts quickly.
 
 ## 1. Download (free)
 
-1. On GitHub open **Actions → Windows build →** the latest green run **→ Artifacts**.
-2. Download **`Lyrix-Setup`** (installer) and/or **`Lyrix-Portable`**, then unzip.
+1. Open the **[latest release](https://github.com/muzikadritri/Lyrix/releases/latest)** and download **`Lyrix-Setup.exe`** (installer)
+   and/or **`Lyrix-Portable.exe`**. No GitHub account is needed.
+2. Builds of every commit are also on GitHub under **Actions → Windows build →** a green
+   run **→ Artifacts** (`Lyrix-Setup`, `Lyrix-Portable`; unzip them, and you need to be
+   signed in to GitHub).
 
-Pushing a tag such as `v1.0.0` also attaches both files to a **GitHub Release**.
+Pushing a tag such as `v1.0.0` builds both files and attaches them to that **GitHub Release**.
 Every build in that workflow is installed silently on a clean Windows runner,
 launched and UI-tested (search → open a song → synced lyrics play) before it is
 uploaded. The screenshots from that test are in the **`windows-screenshots`** artifact.

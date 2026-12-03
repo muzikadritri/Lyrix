@@ -20,10 +20,12 @@ committed, and EAS Build or Xcode turns it into an `.ipa`.
 
 Nothing here costs money. You need a free Apple ID, plus a Windows PC or a Mac.
 
-1. **Get the `.ipa` (built for free by GitHub Actions):** on GitHub open
-   **Actions → iOS build →** the latest green run **→ Artifacts → `Lyrix-unsigned-ipa`**,
-   download it and unzip to get `Lyrix-unsigned.ipa`. You can also run the workflow
-   yourself with **Run workflow**. Actions minutes are free for public repositories.
+1. **Get the `.ipa` (built for free by GitHub Actions):** download **`Lyrix-unsigned.ipa`**
+   from the **[latest release](https://github.com/muzikadritri/Lyrix/releases/latest)** ([direct link](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix-unsigned.ipa)).
+   Builds of every commit are also under **Actions → iOS build →** a green run
+   **→ Artifacts → `Lyrix-unsigned-ipa`** (unzip it; that needs a GitHub login), and
+   you can run the workflow yourself with **Run workflow**. Actions minutes are free
+   for public repositories.
 2. **Install it with a free sideloading tool** that signs the app with your free Apple ID:
    - [**Sideloadly**](https://sideloadly.io) (Windows/macOS): connect the iPhone by USB,
      drag the `.ipa` in, enter your Apple ID and click Start.

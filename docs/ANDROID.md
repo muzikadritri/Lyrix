@@ -21,11 +21,11 @@ ARM chips, and on x86_64 emulators and Chromebooks.
 
 Nothing here costs money, and you don't need a Google developer account.
 
-1. **Get the APK (built for free by GitHub Actions):** on GitHub open
-   **Actions → Android build →** the latest green run **→ Artifacts → `Lyrix-apk`**.
-   Download and unzip it to get `Lyrix.apk`. Tagged versions (`v1.0.0`, …) also have
-   `Lyrix.apk` on the **Releases** page, which you can open straight from the phone.
-   Actions minutes are free for public repositories.
+1. **Get the APK (built for free by GitHub Actions):** open the
+   **[latest release](https://github.com/muzikadritri/Lyrix/releases/latest)** on the phone and download **`Lyrix.apk`**
+   ([direct link](https://github.com/muzikadritri/Lyrix/releases/latest/download/Lyrix.apk)). Builds of every commit are also under
+   **Actions → Android build →** a green run **→ Artifacts → `Lyrix-apk`** (unzip it;
+   that needs a GitHub login). Actions minutes are free for public repositories.
 2. **Copy it to the phone** (USB, cloud drive, or download it on the phone) and tap it
    in **Files** or in the browser's downloads.
 3. **Allow installing from that app.** The first time, Android says that for your
