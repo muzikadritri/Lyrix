@@ -128,7 +128,8 @@ export default function RootLayout() {
     if (!ready) return;
     const route = launchRoute();
     if (!route) return;
-    const id = setTimeout(() => router.push(route as Href), 400);
+    // navigate (not push): "/" or a tab that is already showing stays a single screen.
+    const id = setTimeout(() => router.navigate(route as Href), 400);
     return () => clearTimeout(id);
   }, [ready]);
 
